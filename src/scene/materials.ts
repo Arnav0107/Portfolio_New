@@ -295,6 +295,83 @@ export const materials = {
   }),
   markVRemote: standardMat(palette.helmetMarkV.remoteBody, 0.58, 0.18),
 
+  // Curtains & Wall/Baseboard LEDs
+  curtainFabric: standardMat(palette.curtains.fabric, 0.94, 0.0),
+  curtainBeige: new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.0,
+  }),
+  curtainRod: standardMat(palette.curtains.rod, 0.45, 0.55),
+  ledWarmStrip: new THREE.MeshStandardMaterial({
+    color: palette.ledWarm.strip,
+    emissive: palette.ledWarm.strip,
+    emissiveIntensity: 1.5,
+    roughness: 0.3,
+  }),
+
+  // Split AC Unit
+  acBody: standardMat(palette.ac.body, 0.46, 0.06),
+  acVent: standardMat(palette.ac.vent, 0.72, 0.12),
+  acDisplay: standardMat(palette.ac.display, 0.35, 0.1),
+  acLedGreen: new THREE.MeshStandardMaterial({
+    color: palette.ac.ledGreen,
+    emissive: palette.ac.ledGreen,
+    emissiveIntensity: 1.8,
+    roughness: 0.2,
+  }),
+  acPipe: standardMat(palette.ac.pipe, 0.65, 0.04),
+
+  // Side Table Props & Pedal Bin
+  sideRiser: standardMat(palette.sideTable.riser, 0.76, 0.03),
+  canBody: standardMat(palette.sideTable.canBody, 0.32, 0.72),
+  canRim: standardMat(palette.sideTable.canRim, 0.25, 0.85),
+  concretePot: standardMat(palette.sideTable.concretePot, 0.92, 0.0),
+  phoneBody: standardMat(palette.sideTable.phoneBody, 0.42, 0.35),
+  phoneScreen: new THREE.MeshStandardMaterial({
+    color: palette.sideTable.phoneScreen,
+    emissive: palette.sideTable.phoneScreen,
+    emissiveIntensity: 0.55,
+    roughness: 0.2,
+  }),
+  earbudsCase: standardMat(palette.sideTable.earbudsCase, 0.38, 0.05),
+  notebookCover: standardMat(palette.sideTable.notebookCover, 0.84, 0.02),
+  notebookPage: standardMat(palette.sideTable.notebookPage, 0.92, 0.0),
+  coasterWood: standardMat(palette.sideTable.coaster, 0.78, 0.02),
+  pedalBinBody: standardMat(palette.sideTable.pedalBinBody, 0.34, 0.78),
+  pedalBinLid: standardMat(palette.sideTable.pedalBinLid, 0.55, 0.25),
+  gameCase1: standardMat(palette.sideTable.gameCase1, 0.55, 0.08),
+  gameCase2: standardMat(palette.sideTable.gameCase2, 0.55, 0.08),
+  gameCase3: standardMat(palette.sideTable.gameCase3, 0.55, 0.08),
+  stickyNote: standardMat(palette.sideTable.stickyNote, 0.92, 0.0),
+
+  // Couch
+  couchSlate: standardMat(palette.couch.slate, 0.94, 0.0),
+  couchOffWhite: standardMat(palette.couch.offWhite, 0.94, 0.0),
+  couchOffWhiteSeam: standardMat(palette.couch.offWhiteSeam, 0.95, 0.0),
+  couchLegs: standardMat(palette.couch.legs, 0.72, 0.04),
+  couchPillowCream: standardMat(palette.couch.pillowCream, 0.94, 0.0),
+  couchPillowSage: standardMat(palette.couch.pillowSage, 0.94, 0.0),
+  couchThrow: standardMat(palette.couch.throwTerracotta, 0.94, 0.0),
+
+  // Pool Table
+  poolWalnut: standardMat(palette.pool.walnut, 0.65, 0.06),
+  poolFelt: new THREE.MeshStandardMaterial({
+    color: palette.pool.feltBright,
+    roughness: 0.95,
+    metalness: 0.0,
+    envMapIntensity: 0.0,
+    emissive: palette.pool.feltEmissive,
+    emissiveIntensity: 0.15,
+  }),
+  poolPocketDark: standardMat(palette.pool.pocketDark, 0.95, 0.0),
+  poolPocketRim: standardMat(palette.pool.pocketRim, 0.6, 0.2),
+  poolDiamond: standardMat(palette.pool.diamond, 0.45, 0.08),
+  poolCueWood: standardMat(palette.pool.cueWood, 0.62, 0.05),
+  poolCueShaft: standardMat(palette.pool.cueShaft, 0.72, 0.02),
+  poolChalk: standardMat(palette.pool.chalkBlue, 0.95, 0.0),
+
   // Plants
   potTerracotta: standardMat(palette.plant.potTerracotta, 0.82, 0.02),
   potCream: standardMat(palette.plant.potCream, 0.5, 0.05),

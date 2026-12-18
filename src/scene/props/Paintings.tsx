@@ -242,8 +242,8 @@ export function Paintings() {
         </group>
       </group>
 
-      {/* 2. Black-frame botanical line-art print on left wall above plant */}
-      <group position={[-2.985, 2.08, 2.38]} rotation={[0, Math.PI / 2, 0]}>
+      {/* 2. Black-frame botanical line-art print on left wall past closed curtains */}
+      <group position={[-2.985, 2.08, 2.62]} rotation={[0, Math.PI / 2, 0]}>
         <RoundedBox
           args={[0.68, 0.88, 0.03]}
           radius={0.008}

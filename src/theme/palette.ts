@@ -209,6 +209,69 @@ export interface RoomPalette {
     baseBlack: string;
     remoteBody: string;
   };
+  curtains: {
+    fabric: string;
+    rod: string;
+    beigeMid: string;
+    beigeHighlight: string;
+    beigeShadow: string;
+  };
+  ledWarm: {
+    strip: string;
+  };
+  ac: {
+    body: string;
+    vent: string;
+    display: string;
+    ledGreen: string;
+    pipe: string;
+  };
+  ironMan: {
+    gold: string;
+    red: string;
+    arcBlue: string;
+    eyeWhite: string;
+    base: string;
+  };
+  sideTable: {
+    riser: string;
+    canBody: string;
+    canRim: string;
+    concretePot: string;
+    phoneBody: string;
+    phoneScreen: string;
+    earbudsCase: string;
+    notebookCover: string;
+    notebookPage: string;
+    coaster: string;
+    pedalBinBody: string;
+    pedalBinLid: string;
+    gameCase1: string;
+    gameCase2: string;
+    gameCase3: string;
+    stickyNote: string;
+  };
+  couch: {
+    slate: string;
+    legs: string;
+    pillowCream: string;
+    throwTerracotta: string;
+    offWhite: string;
+    offWhiteSeam: string;
+    pillowSage: string;
+  };
+  pool: {
+    walnut: string;
+    felt: string;
+    pocketDark: string;
+    pocketRim: string;
+    diamond: string;
+    cueWood: string;
+    cueShaft: string;
+    chalkBlue: string;
+    feltBright: string;
+    feltEmissive: string;
+  };
   plant: {
     potTerracotta: string;
     potCream: string;
@@ -447,6 +510,69 @@ export const lightPalette: RoomPalette = {
     earLed: '#70C8FF',
     baseBlack: '#1C1D20',
     remoteBody: '#24262B',
+  },
+  curtains: {
+    fabric: '#3B3836',
+    rod: '#272625',
+    beigeMid: '#C2AB88',
+    beigeHighlight: '#D8C4A3',
+    beigeShadow: '#A28B6A',
+  },
+  ledWarm: {
+    strip: '#FFB86B',
+  },
+  ac: {
+    body: '#F2F0EC',
+    vent: '#4B4D52',
+    display: '#22262D',
+    ledGreen: '#5EE088',
+    pipe: '#E6E3DC',
+  },
+  ironMan: {
+    gold: '#C9A24A',
+    red: '#A31621',
+    arcBlue: '#BCEEFF',
+    eyeWhite: '#F4FAFF',
+    base: '#1B1D21',
+  },
+  sideTable: {
+    riser: '#C5A276',
+    canBody: '#355A7A',
+    canRim: '#CFD4DA',
+    concretePot: '#A9ABA8',
+    phoneBody: '#25282E',
+    phoneScreen: '#4C78A8',
+    earbudsCase: '#F4F1EA',
+    notebookCover: '#4E6359',
+    notebookPage: '#F4EFE4',
+    coaster: '#B98D62',
+    pedalBinBody: '#AEB3BA',
+    pedalBinLid: '#2F3238',
+    gameCase1: '#3C5B82',
+    gameCase2: '#2C2E34',
+    gameCase3: '#8B423D',
+    stickyNote: '#F2DE88',
+  },
+  couch: {
+    slate: '#3D4552',
+    legs: '#4A3324',
+    pillowCream: '#EFE9DD',
+    throwTerracotta: '#C76D52',
+    offWhite: '#ECE7DC',
+    offWhiteSeam: '#D5CEC0',
+    pillowSage: '#8A9A7B',
+  },
+  pool: {
+    walnut: '#4E3422',
+    felt: '#1F6B45',
+    pocketDark: '#121315',
+    pocketRim: '#222428',
+    diamond: '#F2EEE4',
+    cueWood: '#5F3B24',
+    cueShaft: '#E3CFAF',
+    chalkBlue: '#3A74A8',
+    feltBright: '#2F8F5A',
+    feltEmissive: '#0D3B22',
   },
   plant: {
     potTerracotta: '#C97B5D',

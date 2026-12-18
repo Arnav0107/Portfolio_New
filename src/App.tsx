@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Room } from './scene/Room';
 import { ACTIVE_LIGHT_PRESET, LIGHT_PRESETS } from './scene/Lights';
 
-const TARGET = new THREE.Vector3(0, 1.35, 0);
+const TARGET = new THREE.Vector3(0, 1.35, 0.55);
 const CAMERA_DISTANCE = 18;
 const BASE_AZIMUTH = Math.PI / 4;
 const BASE_ELEVATION = Math.atan(1 / Math.SQRT2);
@@ -34,7 +34,7 @@ function CameraController() {
   const { camera, gl, size } = useThree();
   const controlsRef = useRef<OrbitControlsHandle>(null);
   const resetAnimRef = useRef<ResetAnimState | null>(null);
-  const defaultZoom = Math.min(size.width / 11.2, size.height / 9.2);
+  const defaultZoom = Math.min(size.width / 12.6, size.height / 10.6);
 
   useEffect(() => {
     const ortho = camera as THREE.OrthographicCamera;

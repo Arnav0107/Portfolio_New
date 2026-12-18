@@ -12,6 +12,7 @@ export interface LightPreset {
   hemisphere: { sky: string; ground: string; intensity: number };
   warmFill: { sky: string; ground: string; intensity: number };
   sun: {
+    enabled: boolean;
     color: string;
     intensity: number;
     position: [number, number, number];
@@ -48,6 +49,7 @@ export const LIGHT_PRESETS: Record<LightPresetName, LightPreset> = {
       intensity: 0.24,
     },
     sun: {
+      enabled: true,
       color: palette.lights.sun,
       intensity: 2.15,
       position: [-9.5, 6.2, 1.8],
@@ -82,6 +84,7 @@ export const LIGHT_PRESETS: Record<LightPresetName, LightPreset> = {
       intensity: 0.14,
     },
     sun: {
+      enabled: false, // Curtains closed: block window sun directional light
       color: palette.evening.sunGolden,
       intensity: 2.2,
       position: [-11.5, 4.6, 2.1],
@@ -120,32 +123,55 @@ export function Lights() {
         args={[preset.warmFill.sky, preset.warmFill.ground, preset.warmFill.intensity]}
       />
 
-      {/* Directional sun light shining through the left-wall window */}
-      <directionalLight
-        color={preset.sun.color}
-        intensity={preset.sun.intensity}
-        position={preset.sun.position}
-        castShadow
-        shadow-mapSize-width={SHADOW_MAP_SIZE}
-        shadow-mapSize-height={SHADOW_MAP_SIZE}
-        shadow-camera-near={preset.sun.near}
-        shadow-camera-far={preset.sun.far}
-        shadow-camera-left={preset.sun.left}
-        shadow-camera-right={preset.sun.right}
-        shadow-camera-top={preset.sun.top}
-        shadow-camera-bottom={preset.sun.bottom}
-        shadow-bias={-0.0005}
-        shadow-normalBias={0.02}
-        shadow-radius={2.5}
-      />
+      {/* Directional sun light (disabled when curtains close in evening preset) */}
+      {preset.sun.enabled && (
+        <directionalLight
+          color={preset.sun.color}
+          intensity={preset.sun.intensity}
+          position={preset.sun.position}
+          castShadow
+          shadow-mapSize-width={SHADOW_MAP_SIZE}
+          shadow-mapSize-height={SHADOW_MAP_SIZE}
+          shadow-camera-near={preset.sun.near}
+          shadow-camera-far={preset.sun.far}
+          shadow-camera-left={preset.sun.left}
+          shadow-camera-right={preset.sun.right}
+          shadow-camera-top={preset.sun.top}
+          shadow-camera-bottom={preset.sun.bottom}
+          shadow-bias={-0.0005}
+          shadow-normalBias={0.02}
+          shadow-radius={2.5}
+        />
+      )}
 
-      {/* Practical warm fill under the pendant lamp */}
+      {/* Low-intensity warm LED strip practical lights (no shadow casting) */}
       <pointLight
-        color={preset.pendant.color}
-        intensity={preset.pendant.intensity}
-        distance={preset.pendant.distance}
+        color={palette.ledWarm.strip}
+        intensity={0.55}
+        distance={6.0}
         decay={2}
-        position={[1.28, 2.38, -0.92]}
+        position={[0.2, 3.35, -2.55]}
+      />
+      <pointLight
+        color={palette.ledWarm.strip}
+        intensity={0.5}
+        distance={6.5}
+        decay={2}
+        position={[-2.55, 3.2, 0.8]}
+      />
+      <pointLight
+        color={palette.ledWarm.strip}
+        intensity={0.45}
+        distance={5.5}
+        decay={2}
+        position={[-2.2, 0.65, 2.8]}
+      />
+      <pointLight
+        color={palette.ledWarm.strip}
+        intensity={0.4}
+        distance={5.5}
+        decay={2}
+        position={[1.2, 1.85, 1.6]}
       />
     </>
   );
