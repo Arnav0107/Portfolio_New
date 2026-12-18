@@ -1,4 +1,7 @@
 import { Environment, Lightformer } from '@react-three/drei';
+import { Interactive } from '../components/Interactive';
+import { FEATURES } from '../config/features';
+import { useViewStore, viewStore } from '../view/viewStore';
 import { AC } from './AC';
 import { Chair } from './Chair';
 import { Couch } from './Couch';
@@ -18,6 +21,8 @@ import { WallClock } from './props/WallClock';
 
 export function Room() {
   const preset = LIGHT_PRESETS[ACTIVE_LIGHT_PRESET];
+  const { mode } = useViewStore();
+  const isSeated = mode === 'seated';
 
   // Room enlarged +25% on +Z (X: [-3.00..+3.00], Z: [-3.00..+4.50]) for couch & 6ft pool table
   return (
@@ -131,7 +136,22 @@ export function Room() {
       <Shelf />
       <Desk />
       <Laptop />
-      <Chair />
+      {/* Hide chair meshes while seated so nothing blocks the desk view */}
+      <group visible={!isSeated}>
+        {FEATURES.seat ? (
+          <Interactive
+            hoverLabel="Sit down"
+            hoverScale={1.015}
+            hoverEmissiveIntensity={0.18}
+            disabled={mode !== 'idle'}
+            onClick={() => viewStore.enterSeated(false)}
+          >
+            <Chair />
+          </Interactive>
+        ) : (
+          <Chair />
+        )}
+      </group>
       <Rug />
       <Couch />
       <PoolTable />

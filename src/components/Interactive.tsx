@@ -2,10 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { palette } from '../theme/palette';
+import { viewStore } from '../view/viewStore';
 
 interface InteractiveProps {
   children: ReactNode;
   onClick?: () => void;
+  hoverLabel?: string;
+  disabled?: boolean;
   hoverEmissive?: string;
   hoverEmissiveIntensity?: number;
   hoverScale?: number;
@@ -35,6 +38,8 @@ function createHighlightedMaterial(
 export function Interactive({
   children,
   onClick,
+  hoverLabel,
+  disabled = false,
   hoverEmissive = palette.interactive.hoverEmissive,
   hoverEmissiveIntensity = 0.3,
   hoverScale = 1.035,
@@ -45,15 +50,21 @@ export function Interactive({
   const gl = useThree((state) => state.gl);
 
   useEffect(() => {
+    if (disabled) setHovered(false);
+  }, [disabled]);
+
+  useEffect(() => {
     const canvas = gl.domElement;
-    if (hovered) {
+    if (hovered && !disabled) {
       document.body.dataset.interactiveHover = 'true';
+      if (hoverLabel) viewStore.setHoverLabel(hoverLabel);
       if (document.body.dataset.dragging !== 'true') {
         document.body.style.cursor = 'pointer';
         canvas.style.cursor = 'pointer';
       }
     } else {
       delete document.body.dataset.interactiveHover;
+      if (hoverLabel) viewStore.setHoverLabel(null);
       const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
       document.body.style.cursor = fallback;
       canvas.style.cursor = fallback;
@@ -61,11 +72,12 @@ export function Interactive({
 
     return () => {
       delete document.body.dataset.interactiveHover;
+      if (hoverLabel) viewStore.setHoverLabel(null);
       const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
       document.body.style.cursor = fallback;
       canvas.style.cursor = fallback;
     };
-  }, [hovered, gl]);
+  }, [disabled, hovered, hoverLabel, gl]);
 
   useEffect(() => {
     const group = groupRef.current;
@@ -120,16 +132,19 @@ export function Interactive({
   });
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
+    if (disabled) return;
     e.stopPropagation();
     setHovered(true);
   };
 
   const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
+    if (disabled) return;
     e.stopPropagation();
     setHovered(false);
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (disabled) return;
     e.stopPropagation();
     if (e.delta > 4) return;
     onClick?.();

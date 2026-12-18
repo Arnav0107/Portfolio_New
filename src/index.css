@@ -13,3 +13,10 @@ body,
   height: 100%;
   overflow: hidden;
 }
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline: 2px solid #ffb86b;
+  outline-offset: 2px;
+}

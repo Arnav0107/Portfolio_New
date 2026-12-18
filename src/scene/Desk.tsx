@@ -133,12 +133,13 @@ export function Desk() {
       {/* Off-white 3-drawer exposed side cupboard under right desk front */}
       <CupboardUnit position={[2.44, 0, 1.01]} size={[0.92, 0.86]} facing="-x" drawerCount={3} />
 
-      {/* Desk mat under laptop */}
+      {/* Desk mat under laptop (re-oriented to face seat position cleanly) */}
       <RoundedBox
-        args={[1.25, 0.014, 0.62]}
+        args={[1.08, 0.014, 0.56]}
         radius={0.005}
         smoothness={2}
-        position={[0.55, 0.927, -2.35]}
+        position={[0.52, 0.927, -2.3]}
+        rotation={[0, 0.22, 0]}
         material={materials.deskMat}
         receiveShadow
       />
@@ -148,18 +149,18 @@ export function Desk() {
         args={[0.74, 0.01, 0.3]}
         radius={0.004}
         smoothness={2}
-        position={[1.7, 0.925, -2.14]}
-        rotation={[0, -0.3, 0]}
+        position={[1.52, 0.925, -2.09]}
+        rotation={[0, -0.44, 0]}
         material={materials.deskMat}
         receiveShadow
       />
 
-      {/* 27" Monitor (click -> "about") + Flanking Speakers + Keyboard + Mouse + HeadphoneStand */}
-      <Monitor position={[1.82, 0.92, -2.56]} rotation={[0, -0.3, 0]} />
-      <Speaker position={[1.24, 0.92, -2.68]} rotation={[0, -0.22, 0]} />
-      <Speaker position={[2.4, 0.92, -2.36]} rotation={[0, -0.38, 0]} />
-      <Keyboard position={[1.59, 0.93, -2.17]} rotation={[0, -0.3, 0]} />
-      <Mouse position={[1.92, 0.93, -2.06]} rotation={[0, -0.3, 0]} />
+      {/* 27" Monitor + Flanking Speakers + Keyboard + Mouse + HeadphoneStand facing seat */}
+      <Monitor position={[1.64, 0.92, -2.52]} rotation={[0, -0.46, 0]} />
+      <Speaker position={[1.1, 0.92, -2.7]} rotation={[0, -0.34, 0]} />
+      <Speaker position={[2.18, 0.92, -2.26]} rotation={[0, -0.54, 0]} />
+      <Keyboard position={[1.42, 0.93, -2.14]} rotation={[0, -0.44, 0]} />
+      <Mouse position={[1.74, 0.93, -1.98]} rotation={[0, -0.44, 0]} />
       <HeadphoneStand position={[2.54, 0.92, -1.94]} rotation={[0, -0.5, 0]} />
 
       {/* Adjustable desk lamp */}
@@ -177,7 +178,7 @@ export function Desk() {
       </group>
 
       {/* Mug (back desk) & Mirrorless Camera (Zone 1 on long arm) */}
-      <group position={[1.26, 0.92, -1.99]} rotation={[0, -0.45, 0]} scale={PROP_SCALE * 0.85}>
+      <group position={[1.04, 0.92, -1.98]} rotation={[0, -0.45, 0]} scale={PROP_SCALE * 0.85}>
         <Mug position={[0, 0, 0]} />
       </group>
       <group position={[2.24, 0.92, -1.42]} rotation={[0, -0.65, 0]} scale={PROP_SCALE}>

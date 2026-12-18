@@ -171,7 +171,7 @@ export function Laptop() {
   }, []);
 
   return (
-    <group position={[0.55, 0.932, -2.36]} rotation={[0, 0.08, 0]}>
+    <group position={[0.52, 0.932, -2.3]} rotation={[0, 0.22, 0]}>
       <Interactive onClick={() => console.log('projects')}>
         <group>
           {/* Rounded aluminum base */}

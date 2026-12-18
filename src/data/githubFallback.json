@@ -1,0 +1,64 @@
+{
+  "user": {
+    "login": "octocat",
+    "name": "Kanak (Cached Placeholder)",
+    "avatar_url": "/covers/cover-1.svg",
+    "bio": "Building interactive 3D web experiences & developer tools. (Fallback snapshot)",
+    "followers": 128,
+    "following": 42,
+    "public_repos": 24,
+    "html_url": "https://github.com/octocat"
+  },
+  "repos": [
+    {
+      "id": 1,
+      "name": "room-portfolio-3d",
+      "description": "Isometric 3D room portfolio with playable pool & macOS workspace.",
+      "language": "TypeScript",
+      "stargazers_count": 64,
+      "forks_count": 12,
+      "html_url": "https://github.com/octocat"
+    },
+    {
+      "id": 2,
+      "name": "shader-sketchbook",
+      "description": "Procedural GLSL patterns, lighting studies, and WebGL helpers.",
+      "language": "GLSL",
+      "stargazers_count": 39,
+      "forks_count": 7,
+      "html_url": "https://github.com/octocat"
+    },
+    {
+      "id": 3,
+      "name": "tiny-crdt-sync",
+      "description": "Lightweight offline-first state replication for local-first web apps.",
+      "language": "Rust",
+      "stargazers_count": 51,
+      "forks_count": 9,
+      "html_url": "https://github.com/octocat"
+    },
+    {
+      "id": 4,
+      "name": "vite-plugin-asset-pack",
+      "description": "Zero-config asset pipeline optimizer for Vite & Three.js projects.",
+      "language": "JavaScript",
+      "stargazers_count": 23,
+      "forks_count": 4,
+      "html_url": "https://github.com/octocat"
+    }
+  ],
+  "contributions": [
+    0, 1, 2, 1, 3, 2, 0,
+    1, 2, 3, 4, 2, 1, 1,
+    0, 2, 4, 3, 2, 3, 1,
+    1, 1, 2, 3, 4, 2, 0,
+    2, 3, 4, 2, 1, 3, 2,
+    1, 0, 2, 3, 4, 4, 2,
+    0, 2, 3, 1, 2, 3, 1,
+    2, 4, 3, 2, 3, 4, 2,
+    1, 2, 3, 4, 2, 1, 0,
+    2, 3, 2, 4, 3, 2, 1,
+    1, 3, 4, 2, 3, 4, 2,
+    2, 1, 3, 4, 3, 2, 1
+  ]
+}

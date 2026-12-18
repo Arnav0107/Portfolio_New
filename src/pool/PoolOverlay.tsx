@@ -25,34 +25,9 @@ const BUTTON_STYLE: React.CSSProperties = {
 };
 
 export function PoolOverlay() {
-  const { mode, tableHovered, pocketed, muted } = usePoolStore();
+  const { mode, pocketed, muted } = usePoolStore();
 
-  if (!POOL_ENABLED) return null;
-
-  if (mode === 'idle') {
-    if (!tableHovered) return null;
-    return (
-      <div
-        style={{
-          position: 'fixed',
-          bottom: '24px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          pointerEvents: 'none',
-          padding: '7px 14px',
-          borderRadius: '999px',
-          fontSize: '13px',
-          fontWeight: 600,
-          letterSpacing: '0.02em',
-          fontFamily: 'system-ui, -apple-system, sans-serif',
-          zIndex: 20,
-          ...GLASS_STYLE,
-        }}
-      >
-        Play pool
-      </div>
-    );
-  }
+  if (!POOL_ENABLED || mode !== 'play') return null;
 
   const pocketedSet = new Set(pocketed);
   const tableCleared = pocketed.length >= 15;
