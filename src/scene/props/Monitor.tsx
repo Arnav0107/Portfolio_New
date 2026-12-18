@@ -1,12 +1,21 @@
-import { useEffect, useMemo } from 'react';
-import { RoundedBox } from '@react-three/drei';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { Html, RoundedBox } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../../components/Interactive';
+import { FEATURES } from '../../config/features';
+import fallbackData from '../../data/githubFallback.json';
 import { palette } from '../../theme/palette';
+import { viewStore, useViewStore } from '../../view/viewStore';
 import { materials } from '../materials';
 
-function createDashboardTexture(maxAnisotropy: number): THREE.CanvasTexture {
+const LazyGitHubView = lazy(() =>
+  import('../../github/GitHubView').then((m) => ({ default: m.GitHubView }))
+);
+
+const HEAT_COLORS = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353'];
+
+function createGitHubTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 1920;
   canvas.height = 1080;
@@ -15,88 +24,90 @@ function createDashboardTexture(maxAnisotropy: number): THREE.CanvasTexture {
   if (ctx) {
     ctx.scale(3, 3);
 
-    // Dark dashboard background
-    ctx.fillStyle = '#141821';
+    // GitHub dark background
+    ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, 640, 360);
 
-    // Top bar
-    ctx.fillStyle = '#1C2230';
-    ctx.fillRect(0, 0, 640, 30);
-    ['#F2777A', '#F9CC6C', '#89CA78'].forEach((c, i) => {
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.arc(18 + i * 15, 15, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.fillStyle = '#9BA6BC';
-    ctx.font = '600 11px monospace';
-    ctx.fillText('portfolio / about-workspace.ts', 74, 19);
+    // Header bar
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(0, 0, 640, 36);
+    ctx.fillStyle = '#30363d';
+    ctx.fillRect(0, 35, 640, 1);
 
-    // Left code panel
-    ctx.fillStyle = '#181D28';
-    ctx.fillRect(14, 42, 340, 302);
-    ctx.fillStyle = '#242C3D';
-    ctx.fillRect(14, 42, 340, 24);
-    ctx.fillStyle = '#7DC4E4';
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText('SCENE_CONFIG.TS', 26, 58);
-
-    const lines: Array<{ indent: number; segs: Array<[number, string]> }> = [
-      { indent: 0, segs: [[42, '#C695C6'], [68, '#89CA78'], [46, '#7DC4E4']] },
-      { indent: 14, segs: [[36, '#F99157'], [84, '#D8DEE9']] },
-      { indent: 14, segs: [[54, '#7DC4E4'], [62, '#F9CC6C'], [44, '#89CA78']] },
-      { indent: 28, segs: [[78, '#89CA78'], [52, '#C695C6']] },
-      { indent: 28, segs: [[92, '#D8DEE9'], [40, '#7DC4E4']] },
-      { indent: 14, segs: [[48, '#F2777A'], [74, '#F9CC6C']] },
-      { indent: 0, segs: [[34, '#C695C6'], [62, '#7DC4E4']] },
-      { indent: 14, segs: [[88, '#89CA78'], [50, '#F99157']] },
-      { indent: 28, segs: [[66, '#7DC4E4'], [78, '#D8DEE9']] },
-      { indent: 14, segs: [[52, '#C695C6'], [48, '#89CA78']] },
-      { indent: 0, segs: [[28, '#F9CC6C']] },
-    ];
-    lines.forEach((line, row) => {
-      let x = 28 + line.indent;
-      const y = 82 + row * 22;
-      line.segs.forEach(([w, color]) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(x, y, w, 6.5);
-        x += w + 8;
-      });
-    });
-
-    // Right column: Clock card
-    ctx.fillStyle = '#1B212E';
-    ctx.fillRect(368, 42, 256, 108);
-    ctx.fillStyle = '#E6EDF7';
-    ctx.font = 'bold 42px monospace';
-    ctx.fillText('17:35', 392, 100);
-    ctx.fillStyle = '#7DC4E4';
-    ctx.font = '600 13px sans-serif';
-    ctx.fillText('BUILD PASSING  •  0 ERRORS', 392, 128);
-
-    // Right column: Chart card
-    ctx.fillStyle = '#1B212E';
-    ctx.fillRect(368, 164, 256, 180);
-    ctx.fillStyle = '#9BA6BC';
-    ctx.font = '600 11px monospace';
-    ctx.fillText('RENDER TELEMETRY', 386, 188);
-
-    const bars = [48, 72, 58, 96, 84, 114, 92];
-    bars.forEach((h, i) => {
-      ctx.fillStyle = i === 5 ? '#89CA78' : '#588BB8';
-      ctx.fillRect(388 + i * 31, 324 - h, 19, h);
-    });
-
-    ctx.strokeStyle = '#F9CC6C';
-    ctx.lineWidth = 3;
+    ctx.fillStyle = '#f0f6fc';
     ctx.beginPath();
-    bars.forEach((h, i) => {
-      const px = 397 + i * 31;
-      const py = 314 - h;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    ctx.arc(24, 18, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e6edf3';
+    ctx.font = '600 12px sans-serif';
+    ctx.fillText(`github.com / ${fallbackData.user.login}`, 42, 22);
+
+    ctx.fillStyle = '#238636';
+    ctx.fillRect(536, 9, 86, 18);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 9.5px sans-serif';
+    ctx.fillText('Open Profile', 551, 21);
+
+    // Left profile sidebar
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(16, 48, 152, 296);
+    ctx.strokeStyle = '#30363d';
+    ctx.strokeRect(16, 48, 152, 296);
+
+    ctx.fillStyle = '#238636';
+    ctx.beginPath();
+    ctx.arc(62, 92, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e6edf3';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('Kanak Dev', 28, 138);
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`@${fallbackData.user.login}`, 28, 154);
+
+    ctx.fillStyle = '#30363d';
+    ctx.fillRect(28, 172, 128, 1);
+    ctx.fillStyle = '#c9d1d9';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText(`${fallbackData.user.followers} followers`, 28, 194);
+    ctx.fillText(`${fallbackData.user.public_repos} public repos`, 28, 212);
+
+    // Repo cards (2x2)
+    fallbackData.repos.slice(0, 4).forEach((repo, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = 184 + col * 224;
+      const y = 48 + row * 84;
+      ctx.fillStyle = '#161b22';
+      ctx.fillRect(x, y, 214, 74);
+      ctx.strokeStyle = '#30363d';
+      ctx.strokeRect(x, y, 214, 74);
+
+      ctx.fillStyle = '#58a6ff';
+      ctx.font = 'bold 11.5px sans-serif';
+      ctx.fillText(repo.name, x + 12, y + 22);
+
+      ctx.fillStyle = '#8b949e';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(repo.language ?? 'Code', x + 12, y + 40);
+      ctx.fillText(`★ ${repo.stargazers_count}   ⑂ ${repo.forks_count}`, x + 12, y + 58);
     });
-    ctx.stroke();
+
+    // Bottom contribution grid
+    ctx.fillStyle = '#161b22';
+    ctx.fillRect(184, 222, 438, 122);
+    ctx.strokeStyle = '#30363d';
+    ctx.strokeRect(184, 222, 438, 122);
+    ctx.fillStyle = '#e6edf3';
+    ctx.font = '600 10.5px sans-serif';
+    ctx.fillText('Contributions', 196, 240);
+
+    fallbackData.contributions.forEach((lvl, idx) => {
+      const week = Math.floor(idx / 7);
+      const day = idx % 7;
+      ctx.fillStyle = HEAT_COLORS[Math.min(4, Math.max(0, lvl))];
+      ctx.fillRect(198 + week * 14, 250 + day * 12, 10, 9);
+    });
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -115,9 +126,10 @@ interface MonitorProps {
 }
 
 export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
+  const { mode } = useViewStore();
   const gl = useThree((state) => state.gl);
   const maxAnisotropy = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
-  const screenTexture = useMemo(() => createDashboardTexture(maxAnisotropy), [maxAnisotropy]);
+  const screenTexture = useMemo(() => createGitHubTexture(maxAnisotropy), [maxAnisotropy]);
   const screenMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -140,7 +152,17 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
 
   return (
     <group position={position} rotation={rotation}>
-      <Interactive onClick={() => console.log('about')}>
+      <Interactive
+        disabled={mode === 'seated'}
+        hoverLabel={FEATURES.seat ? 'View GitHub monitor' : undefined}
+        onClick={() => {
+          if (FEATURES.seat) {
+            viewStore.enterSeated(false);
+          } else {
+            console.log('about');
+          }
+        }}
+      >
         <group>
           {/* Stand base plate */}
           <RoundedBox
@@ -208,10 +230,24 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
             castShadow
           />
 
-          {/* Emissive dashboard screen */}
+          {/* Emissive GitHub screen (static CanvasTexture outside seat mode; live scrollable HTML when seated) */}
           <mesh position={[0, 0.41, 0.002]} material={screenMaterial}>
             <planeGeometry args={[0.85, 0.47]} />
           </mesh>
+
+          {FEATURES.github && mode === 'seated' && (
+            <Html
+              transform
+              position={[0, 0.41, 0.004]}
+              scale={0.85 / 28}
+              occlude={false}
+              zIndexRange={[10, 0]}
+            >
+              <Suspense fallback={null}>
+                <LazyGitHubView />
+              </Suspense>
+            </Html>
+          )}
         </group>
       </Interactive>
 
