@@ -1,7 +1,11 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RoundedBox } from '@react-three/drei';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Interactive } from '../components/Interactive';
+import { FEATURES } from '../config/features';
 import { palette } from '../theme/palette';
+import { viewStore, useViewStore } from '../view/viewStore';
 import { materials } from './materials';
 
 interface BookSpec {
@@ -226,6 +230,192 @@ export function BinderRow({ position }: { position: [number, number, number] }) 
           material={materials.binderMaterials[i]}
           castShadow
           receiveShadow
+        />
+      ))}
+    </group>
+  );
+}
+
+const SKILL_SPINE_COLORS = [
+  '#46637f',
+  '#8c4a3e',
+  '#4d6e58',
+  '#7c6244',
+  '#5a4e73',
+  '#3e6a73',
+  '#8a5c3c',
+];
+
+function createSkillSpineTexture(label: string, bgHex: string, maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 128, 512);
+
+    // Subtle top and bottom foil bands
+    ctx.fillStyle = '#e7cfa0';
+    ctx.fillRect(0, 26, 128, 8);
+    ctx.fillRect(0, 478, 128, 8);
+
+    // Vertical spine label rotated 90 deg counter-clockwise
+    ctx.save();
+    ctx.translate(64, 256);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = '#f8f2e8';
+    ctx.font = 'bold 38px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 0, 390);
+    ctx.restore();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = maxAnisotropy;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+interface SkillBookProps {
+  label: string;
+  colorHex: string;
+  position: [number, number, number];
+  height: number;
+  width: number;
+  depth: number;
+  maxAnisotropy: number;
+}
+
+function SkillBook({
+  label,
+  colorHex,
+  position,
+  height,
+  width,
+  depth,
+  maxAnisotropy,
+}: SkillBookProps) {
+  const { mode } = useViewStore();
+  const [hovered, setHovered] = useState(false);
+  const slideGroupRef = useRef<THREE.Group>(null);
+
+  const spineTexture = useMemo(
+    () => createSkillSpineTexture(label, colorHex, maxAnisotropy),
+    [colorHex, label, maxAnisotropy]
+  );
+
+  const bookMaterials = useMemo(() => {
+    const coverMat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      roughness: 0.78,
+      metalness: 0.04,
+    });
+    const spineMat = new THREE.MeshStandardMaterial({
+      map: spineTexture,
+      roughness: 0.72,
+      metalness: 0.06,
+    });
+    const pageMat = materials.openBookPages;
+    // BoxGeometry face order: +X, -X, +Y, -Y, +Z (front spine), -Z
+    return {
+      list: [coverMat, coverMat, pageMat, pageMat, spineMat, coverMat],
+      coverMat,
+      spineMat,
+    };
+  }, [colorHex, spineTexture]);
+
+  useEffect(() => {
+    return () => {
+      bookMaterials.coverMat.dispose();
+      bookMaterials.spineMat.dispose();
+      spineTexture.dispose();
+    };
+  }, [bookMaterials, spineTexture]);
+
+  useFrame((_, delta) => {
+    const grp = slideGroupRef.current;
+    if (!grp) return;
+    const targetZ = hovered && FEATURES.shelfSkills ? 0.045 : 0;
+    grp.position.z = THREE.MathUtils.lerp(grp.position.z, targetZ, Math.min(1, delta * 14));
+  });
+
+  return (
+    <group position={position}>
+      <Interactive
+        disabled={!FEATURES.shelfSkills || mode === 'seated'}
+        hoverLabel={FEATURES.shelfSkills ? `Skill: ${label} · Open shelf` : undefined}
+        onClick={() => {
+          if (FEATURES.shelfSkills) {
+            viewStore.enterFocus('bookshelf');
+          }
+        }}
+      >
+        <group
+          ref={slideGroupRef}
+          onPointerOver={() => setHovered(true)}
+          onPointerOut={() => setHovered(false)}
+        >
+          <mesh
+            position={[0, height / 2, 0]}
+            material={bookMaterials.list}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[width, height, depth]} />
+          </mesh>
+        </group>
+      </Interactive>
+    </group>
+  );
+}
+
+export function SkillBooksRow({
+  position,
+  skills,
+}: {
+  position: [number, number, number];
+  skills: string[];
+}) {
+  const gl = useThree((state) => state.gl);
+  const maxAnisotropy = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
+
+  const books = useMemo(() => {
+    let cursorX = 0;
+    return skills.map((label, idx) => {
+      const width = 0.048;
+      const height = 0.24 + (idx % 3) * 0.018;
+      const depth = 0.18;
+      const x = cursorX + width / 2;
+      cursorX += width + 0.005;
+      return {
+        label,
+        x,
+        width,
+        height,
+        depth,
+        colorHex: SKILL_SPINE_COLORS[idx % SKILL_SPINE_COLORS.length],
+      };
+    });
+  }, [skills]);
+
+  return (
+    <group position={position}>
+      {books.map((book) => (
+        <SkillBook
+          key={book.label}
+          label={book.label}
+          colorHex={book.colorHex}
+          position={[book.x, 0, 0]}
+          width={book.width}
+          height={book.height}
+          depth={book.depth}
+          maxAnisotropy={maxAnisotropy}
         />
       ))}
     </group>

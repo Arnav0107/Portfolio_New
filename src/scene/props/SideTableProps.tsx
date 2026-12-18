@@ -1,8 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { RoundedBox } from '@react-three/drei';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Interactive } from '../../components/Interactive';
+import { FEATURES } from '../../config/features';
+import { viewStore, useViewStore } from '../../view/viewStore';
 import { materials } from '../materials';
+
+const LazyPhoneProfile = lazy(() =>
+  import('../../apps/PhoneProfile').then((m) => ({ default: m.PhoneProfile }))
+);
 
 export const PROP_SCALE = 1.8;
 
@@ -225,33 +232,62 @@ function GameCasesStack({
 }
 
 export function SideTableProps() {
+  const { mode } = useViewStore();
+
   return (
     <group>
       {/* Zone 1 (Z ~ -1.42): Stack of 3 game cases (Camera sits on left side of Zone 1 in Desk.tsx) */}
       <GameCasesStack position={[2.72, 0.92, -1.42]} rotation={[0, 0.15, 0]} />
 
-      {/* Zone 2 (Z ~ -0.82): Phone on stand (Book stack sits on right side of Zone 2 in Desk.tsx) */}
+      {/* Zone 2 (Z ~ -0.82): Phone on stand (click to zoom & view profile card) */}
       <group position={[2.16, 0.92, -0.82]} rotation={[0, 0.72, 0]} scale={PROP_SCALE}>
-        <RoundedBox
-          args={[0.068, 0.01, 0.064]}
-          radius={0.003}
-          smoothness={2}
-          position={[0, 0.005, 0]}
-          material={materials.phoneBody}
-          castShadow
-        />
-        <RoundedBox
-          args={[0.062, 0.125, 0.008]}
-          radius={0.005}
-          smoothness={2}
-          position={[0, 0.066, -0.005]}
-          rotation={[-0.28, 0, 0]}
-          material={materials.phoneBody}
-          castShadow
-        />
-        <mesh position={[0, 0.066, 0]} rotation={[-0.28, 0, 0]} material={materials.phoneScreen}>
-          <planeGeometry args={[0.054, 0.112]} />
-        </mesh>
+        <Interactive
+          disabled={!FEATURES.phoneProfile || mode === 'focus:phone'}
+          hoverLabel={FEATURES.phoneProfile ? 'View profile card' : undefined}
+          onClick={() => {
+            if (FEATURES.phoneProfile) {
+              viewStore.enterFocus('phone');
+            }
+          }}
+        >
+          <group>
+            <RoundedBox
+              args={[0.068, 0.01, 0.064]}
+              radius={0.003}
+              smoothness={2}
+              position={[0, 0.005, 0]}
+              material={materials.phoneBody}
+              castShadow
+            />
+            <RoundedBox
+              args={[0.062, 0.125, 0.008]}
+              radius={0.005}
+              smoothness={2}
+              position={[0, 0.066, -0.005]}
+              rotation={[-0.28, 0, 0]}
+              material={materials.phoneBody}
+              castShadow
+            />
+            <mesh position={[0, 0.066, 0]} rotation={[-0.28, 0, 0]} material={materials.phoneScreen}>
+              <planeGeometry args={[0.054, 0.112]} />
+            </mesh>
+          </group>
+        </Interactive>
+
+        {FEATURES.phoneProfile && mode === 'focus:phone' && (
+          <Html
+            transform
+            position={[0, 0.066, 0.002]}
+            rotation={[-0.28, 0, 0]}
+            scale={0.054 / 8}
+            occlude={false}
+            zIndexRange={[10, 0]}
+          >
+            <Suspense fallback={null}>
+              <LazyPhoneProfile />
+            </Suspense>
+          </Html>
+        )}
       </group>
 
       {/* Zone 3 (Z ~ -0.14): Notebook + Pen on left, RGB Mushroom Lamp on right */}

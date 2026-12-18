@@ -1,4 +1,10 @@
+import { lazy, Suspense } from 'react';
+import { FEATURES } from '../config/features';
 import { viewStore, useViewStore } from './viewStore';
+
+const LazySkillsPanel = lazy(() =>
+  import('../components/SkillsPanel').then((m) => ({ default: m.SkillsPanel }))
+);
 
 const GLASS_STYLE: React.CSSProperties = {
   background: 'rgba(32, 28, 25, 0.82)',
@@ -98,7 +104,7 @@ export function ViewOverlay() {
         </div>
       )}
 
-      {/* Generic focus mode exit bar (extended with Skills panel in Checkpoint G) */}
+      {/* Generic focus mode exit bar */}
       {(mode === 'focus:bookshelf' || mode === 'focus:phone') && (
         <div
           style={{
@@ -123,6 +129,51 @@ export function ViewOverlay() {
             Back (Esc)
           </button>
         </div>
+      )}
+
+      {/* Slide-in shelf skills panel in focus:bookshelf */}
+      {FEATURES.shelfSkills && mode === 'focus:bookshelf' && (
+        <aside
+          aria-label="Skills panel"
+          style={{
+            position: 'fixed',
+            top: '18px',
+            right: '20px',
+            bottom: '18px',
+            width: 'min(360px, calc(100vw - 40px))',
+            borderRadius: '16px',
+            padding: '16px 18px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            zIndex: 25,
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            overflowY: 'auto',
+            ...GLASS_STYLE,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+            <div>
+              <div style={{ fontSize: '16px', fontWeight: 700, color: '#ffb86b' }}>
+                Skills &amp; Stack
+              </div>
+              <div style={{ fontSize: '12px', opacity: 0.72 }}>
+                Same dataset as macOS / Skills
+              </div>
+            </div>
+            <button
+              type="button"
+              style={BUTTON_STYLE}
+              onClick={() => viewStore.exitMode()}
+            >
+              Close
+            </button>
+          </div>
+
+          <Suspense fallback={<div style={{ fontSize: '12px', opacity: 0.7 }}>Loading skills...</div>}>
+            <LazySkillsPanel compact />
+          </Suspense>
+        </aside>
       )}
     </>
   );

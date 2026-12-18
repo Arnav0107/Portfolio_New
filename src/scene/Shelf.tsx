@@ -1,6 +1,8 @@
 import { RoundedBox } from '@react-three/drei';
+import { FEATURES } from '../config/features';
+import { SHELF_BOOK_SKILLS } from '../data/skills';
 import { palette } from '../theme/palette';
-import { BinderRow, BookRow, StackedBooks } from './Books';
+import { BinderRow, BookRow, SkillBooksRow, StackedBooks } from './Books';
 import { Plant } from './Plant';
 import { materials } from './materials';
 import { Console } from './props/Console';
@@ -195,9 +197,21 @@ export function Shelf() {
       <Globe position={[0.04, 1.268, 0.07]} />
       <StackedBooks position={[0.37, 1.268, 0.06]} count={2} seed={33} />
 
-      {/* Shelf 4: full-width books across entire shelf */}
-      <BookRow position={[-0.51, 1.723, 0.06]} count={15} seed={404} leanLast />
-      <BookRow position={[0.05, 1.723, 0.06]} count={13} seed={505} leanLast />
+      {/* Shelf 4: skill-labeled interactive books + filler books across shelf */}
+      {FEATURES.shelfSkills ? (
+        <>
+          <SkillBooksRow
+            position={[-0.51, 1.723, 0.06]}
+            skills={SHELF_BOOK_SKILLS.slice(0, 7)}
+          />
+          <BookRow position={[-0.12, 1.723, 0.06]} count={17} seed={505} leanLast />
+        </>
+      ) : (
+        <>
+          <BookRow position={[-0.51, 1.723, 0.06]} count={15} seed={404} leanLast />
+          <BookRow position={[0.05, 1.723, 0.06]} count={13} seed={505} leanLast />
+        </>
+      )}
 
       {/* Shelf 5: full-width books + stacked horizontal books */}
       <BookRow position={[-0.51, 2.238, 0.06]} count={14} seed={606} leanLast />
