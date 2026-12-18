@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef, type ComponentRef } from 'react';
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { CameraRig } from './pool/CameraRig';
+import { PoolOverlay } from './pool/PoolOverlay';
+import { usePoolStore } from './pool/poolStore';
 import { Room } from './scene/Room';
 import { ACTIVE_LIGHT_PRESET, LIGHT_PRESETS } from './scene/Lights';
+import { POOL_ENABLED } from './scene/pool/constants';
 
 const TARGET = new THREE.Vector3(0, 1.35, 0.55);
 const CAMERA_DISTANCE = 18;
@@ -32,9 +36,11 @@ interface ResetAnimState {
 
 function CameraController() {
   const { camera, gl, size } = useThree();
+  const { mode } = usePoolStore();
   const controlsRef = useRef<OrbitControlsHandle>(null);
   const resetAnimRef = useRef<ResetAnimState | null>(null);
   const defaultZoom = Math.min(size.width / 12.6, size.height / 10.6);
+  const inPlayMode = POOL_ENABLED && mode === 'play';
 
   useEffect(() => {
     const ortho = camera as THREE.OrthographicCamera;
@@ -44,10 +50,12 @@ function CameraController() {
 
   useEffect(() => {
     const canvas = gl.domElement;
-    document.body.style.cursor = 'grab';
-    canvas.style.cursor = 'grab';
+    const baseCursor = inPlayMode ? 'crosshair' : 'grab';
+    document.body.style.cursor = baseCursor;
+    canvas.style.cursor = baseCursor;
 
     const handleDoubleClick = () => {
+      if (POOL_ENABLED && mode === 'play') return;
       const ortho = camera as THREE.OrthographicCamera;
       const offset = camera.position.clone().sub(TARGET);
       const spherical = new THREE.Spherical().setFromVector3(offset);
@@ -67,7 +75,7 @@ function CameraController() {
       document.body.style.cursor = 'auto';
       canvas.style.cursor = 'auto';
     };
-  }, [camera, defaultZoom, gl]);
+  }, [camera, defaultZoom, gl, inPlayMode, mode]);
 
   const handleStart = useCallback(() => {
     resetAnimRef.current = null;
@@ -114,6 +122,7 @@ function CameraController() {
     <OrbitControls
       ref={controlsRef}
       makeDefault
+      enabled={!inPlayMode}
       target={[TARGET.x, TARGET.y, TARGET.z]}
       enableRotate
       enableZoom
@@ -137,12 +146,15 @@ function CameraController() {
 
 export default function App() {
   const preset = LIGHT_PRESETS[ACTIVE_LIGHT_PRESET];
+  const { mode } = usePoolStore();
+  const inPlayMode = POOL_ENABLED && mode === 'play';
 
   return (
     <div
       style={{
         width: '100vw',
         height: '100vh',
+        touchAction: inPlayMode ? 'none' : 'auto',
         background: `linear-gradient(180deg, ${preset.backgroundTop} 0%, ${preset.backgroundBottom} 100%)`,
       }}
     >
@@ -161,8 +173,10 @@ export default function App() {
         camera={{ position: INITIAL_POS, zoom: 75, near: 0.1, far: 100 }}
       >
         <CameraController />
+        {POOL_ENABLED && <CameraRig />}
         <Room />
       </Canvas>
+      {POOL_ENABLED && <PoolOverlay />}
     </div>
   );
 }

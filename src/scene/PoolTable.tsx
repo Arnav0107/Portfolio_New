@@ -1,13 +1,18 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Cue } from '../pool/Cue';
+import { poolStore, usePoolStore } from '../pool/poolStore';
+import { initPoolAudio } from '../pool/sound';
 import { PoolBalls } from './PoolBalls';
 import { materials } from './materials';
 import {
   FRAME_THICKNESS,
   PLAYFIELD_LENGTH,
   PLAYFIELD_WIDTH,
-  POCKET_RADIUS,
+  POCKETS,
+  POOL_ENABLED,
   POOL_TABLE_POS,
   RAIL_HEIGHT,
   RAIL_WIDTH,
@@ -21,15 +26,6 @@ const LEG_OFFSETS: Array<[number, number]> = [
   [TABLE_OUTER_WIDTH / 2 - 0.14, -TABLE_OUTER_LENGTH / 2 + 0.16],
   [-TABLE_OUTER_WIDTH / 2 + 0.14, TABLE_OUTER_LENGTH / 2 - 0.16],
   [TABLE_OUTER_WIDTH / 2 - 0.14, TABLE_OUTER_LENGTH / 2 - 0.16],
-];
-
-const POCKET_POSITIONS: Array<[number, number]> = [
-  [-PLAYFIELD_WIDTH / 2 - 0.015, -PLAYFIELD_LENGTH / 2 - 0.015],
-  [PLAYFIELD_WIDTH / 2 + 0.015, -PLAYFIELD_LENGTH / 2 - 0.015],
-  [-PLAYFIELD_WIDTH / 2 - 0.025, 0],
-  [PLAYFIELD_WIDTH / 2 + 0.025, 0],
-  [-PLAYFIELD_WIDTH / 2 - 0.015, PLAYFIELD_LENGTH / 2 + 0.015],
-  [PLAYFIELD_WIDTH / 2 + 0.015, PLAYFIELD_LENGTH / 2 + 0.015],
 ];
 
 function WallCueRack() {
@@ -90,6 +86,29 @@ function WallCueRack() {
 
 export function PoolTable() {
   const diamondsRef = useRef<THREE.InstancedMesh>(null);
+  const { gl } = useThree();
+  const { mode, tableHovered } = usePoolStore();
+
+  useEffect(() => {
+    if (!POOL_ENABLED || mode !== 'idle') return;
+    const canvas = gl.domElement;
+    if (tableHovered) {
+      document.body.dataset.interactiveHover = 'true';
+      if (document.body.dataset.dragging !== 'true') {
+        document.body.style.cursor = 'pointer';
+        canvas.style.cursor = 'pointer';
+      }
+    } else {
+      delete document.body.dataset.interactiveHover;
+      const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
+      document.body.style.cursor = fallback;
+      canvas.style.cursor = fallback;
+    }
+
+    return () => {
+      delete document.body.dataset.interactiveHover;
+    };
+  }, [gl, mode, tableHovered]);
 
   useLayoutEffect(() => {
     const inst = diamondsRef.current;
@@ -133,9 +152,34 @@ export function PoolTable() {
   const sideRailX = PLAYFIELD_WIDTH / 2 + RAIL_WIDTH / 2;
   const endRailZ = PLAYFIELD_LENGTH / 2 + RAIL_WIDTH / 2;
 
+  const handleTableOver = (e: ThreeEvent<PointerEvent>) => {
+    if (!POOL_ENABLED || mode !== 'idle') return;
+    e.stopPropagation();
+    poolStore.setTableHovered(true);
+  };
+
+  const handleTableOut = (e: ThreeEvent<PointerEvent>) => {
+    if (!POOL_ENABLED || mode !== 'idle') return;
+    e.stopPropagation();
+    poolStore.setTableHovered(false);
+  };
+
+  const handleTableClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!POOL_ENABLED || mode !== 'idle') return;
+    e.stopPropagation();
+    if (e.delta > 4) return;
+    initPoolAudio();
+    poolStore.enterPlay();
+  };
+
   return (
     <group>
-      <group position={POOL_TABLE_POS}>
+      <group
+        position={POOL_TABLE_POS}
+        onPointerOver={handleTableOver}
+        onPointerOut={handleTableOut}
+        onClick={handleTableClick}
+      >
         {/* 4 dark walnut legs */}
         {LEG_OFFSETS.map(([x, z], idx) => (
           <mesh
@@ -221,14 +265,18 @@ export function PoolTable() {
           receiveShadow
         />
 
-        {/* 6 separate named pockets (dark cylinders with black rims) */}
-        {POCKET_POSITIONS.map(([x, z], idx) => (
-          <group key={`pocket-${idx}`} name={`pocket_${idx}`} position={[x, TABLE_HEIGHT + 0.004, z]}>
+        {/* 6 separate named pockets using shared constants (corner larger than side) */}
+        {POCKETS.map((pocket) => (
+          <group
+            key={`pocket-${pocket.id}`}
+            name={`pocket_${pocket.id}`}
+            position={[pocket.x, TABLE_HEIGHT + 0.004, pocket.z]}
+          >
             <mesh material={materials.poolPocketDark}>
-              <cylinderGeometry args={[POCKET_RADIUS, POCKET_RADIUS, 0.024, 32]} />
+              <cylinderGeometry args={[pocket.radius, pocket.radius, 0.024, 32]} />
             </mesh>
             <mesh position={[0, 0.008, 0]} rotation={[Math.PI / 2, 0, 0]} material={materials.poolPocketRim}>
-              <torusGeometry args={[POCKET_RADIUS + 0.008, 0.01, 16, 32]} />
+              <torusGeometry args={[pocket.radius + 0.008, 0.01, 16, 32]} />
             </mesh>
           </group>
         ))}
@@ -254,6 +302,9 @@ export function PoolTable() {
 
         {/* Physics-ready 15 racked balls + cue ball */}
         <PoolBalls />
+
+        {/* Interactive cue stick & aim guide in play mode */}
+        {POOL_ENABLED && <Cue />}
       </group>
 
       {/* Wall cue rack + 2 cues + triangle rack on left wall */}
