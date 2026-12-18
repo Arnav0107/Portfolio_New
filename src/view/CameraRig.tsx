@@ -1,7 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { POOL_ENABLED, POOL_TABLE_POS, TABLE_HEIGHT } from '../scene/pool/constants';
+import { materials } from '../scene/materials';
+import {
+  POOL_ENABLED,
+  POOL_TABLE_POS,
+  TABLE_HEIGHT,
+  UNITS_PER_METRE,
+} from '../scene/pool/constants';
 import { viewStore, useViewStore, type ViewMode } from './viewStore';
 
 interface OrthoPose {
@@ -10,9 +16,19 @@ interface OrthoPose {
   zoom: number;
 }
 
+interface SeatPose {
+  eye: THREE.Vector3;
+  target: THREE.Vector3;
+  chairSeatPos: THREE.Vector3;
+  laptopScreenPos: THREE.Vector3;
+  monitorScreenPos: THREE.Vector3;
+}
+
 interface OrbitControlsLike {
   target: THREE.Vector3;
+  enabled: boolean;
   update: () => void;
+  dispose?: () => void;
 }
 
 type ActiveTransition =
@@ -51,10 +67,6 @@ const POOL_CAM_POS = new THREE.Vector3(
   POOL_TABLE_POS[2]
 );
 
-// Seated eye height ~1.15m (1.15 * 1.23 = 1.41 units) facing midpoint of MacBook & Monitor
-const SEAT_EYE_POS = new THREE.Vector3(0.92, 1.41, -1.04);
-const SEAT_LOOK_TARGET = new THREE.Vector3(1.08, 1.18, -2.44);
-
 // Focus targets for shelf skills and phone profile
 const SHELF_FOCUS_TARGET = new THREE.Vector3(-2.34, 1.42, -2.56);
 const SHELF_FOCUS_POS = new THREE.Vector3(1.2, 3.6, 1.4);
@@ -62,27 +74,226 @@ const SHELF_FOCUS_POS = new THREE.Vector3(1.2, 3.6, 1.4);
 const PHONE_FOCUS_TARGET = new THREE.Vector3(2.16, 1.04, -0.82);
 const PHONE_FOCUS_POS = new THREE.Vector3(4.6, 2.5, 1.5);
 
+const SEAT_EYE_HEIGHT_M = 0.75;
+const SEAT_BACK_NUDGE_M = 0.1;
+const SEAT_FOV = 47;
+const MAX_DOWNWARD_PITCH_DEG = 15;
+
+function findSeatAndScreenMeshes(scene: THREE.Scene): {
+  chairSeatMesh: THREE.Mesh | null;
+  laptopScreenMesh: THREE.Mesh | null;
+  monitorScreenMesh: THREE.Mesh | null;
+} {
+  let chairSeatMesh: THREE.Mesh | null = null;
+  let laptopScreenMesh: THREE.Mesh | null = null;
+  let monitorScreenMesh: THREE.Mesh | null = null;
+  const sizeVec = new THREE.Vector3();
+
+  scene.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+
+    if (obj.geometry instanceof THREE.PlaneGeometry) {
+      const { width, height } = obj.geometry.parameters;
+      if (!laptopScreenMesh && Math.abs(width - 0.58) < 0.005 && Math.abs(height - 0.362) < 0.005) {
+        laptopScreenMesh = obj;
+        return;
+      }
+      if (!monitorScreenMesh && Math.abs(width - 0.85) < 0.005 && Math.abs(height - 0.47) < 0.005) {
+        monitorScreenMesh = obj;
+        return;
+      }
+    }
+
+    if (!chairSeatMesh && obj.material === materials.chairV2Mesh) {
+      if (!obj.geometry.boundingBox) {
+        obj.geometry.computeBoundingBox();
+      }
+      if (obj.geometry.boundingBox) {
+        obj.geometry.boundingBox.getSize(sizeVec);
+        if (sizeVec.x > 0.38 && sizeVec.x < 0.52 && sizeVec.z > 0.35 && sizeVec.z < 0.5 && sizeVec.y < 0.12) {
+          chairSeatMesh = obj;
+        }
+      }
+    }
+  });
+
+  return { chairSeatMesh, laptopScreenMesh, monitorScreenMesh };
+}
+
+function computeSeatPoseFromWorld(scene: THREE.Scene): SeatPose {
+  scene.updateMatrixWorld(true);
+  const { chairSeatMesh, laptopScreenMesh, monitorScreenMesh } = findSeatAndScreenMeshes(scene);
+
+  const chairSeatPos = new THREE.Vector3(0.55, 0.482, -1.27);
+  const laptopScreenPos = new THREE.Vector3(0.47, 0.96, -2.31);
+  const monitorScreenPos = new THREE.Vector3(1.64, 1.33, -2.52);
+
+  if (chairSeatMesh) {
+    chairSeatMesh.getWorldPosition(chairSeatPos);
+  } else if (import.meta.env.DEV) {
+    console.warn('[SeatCamera] Chair seat mesh not found via traverse; using world fallback.');
+  }
+
+  if (laptopScreenMesh) {
+    laptopScreenMesh.getWorldPosition(laptopScreenPos);
+  } else if (import.meta.env.DEV) {
+    console.warn('[SeatCamera] Laptop screen mesh not found via traverse; using world fallback.');
+  }
+
+  if (monitorScreenMesh) {
+    monitorScreenMesh.getWorldPosition(monitorScreenPos);
+  } else if (import.meta.env.DEV) {
+    console.warn('[SeatCamera] Monitor screen mesh not found via traverse; using world fallback.');
+  }
+
+  const target = laptopScreenPos.clone().add(monitorScreenPos).multiplyScalar(0.5);
+
+  // Derive horizontal forward toward the screens from actual world positions (never chair local axes).
+  const chairToDeskHoriz = new THREE.Vector3(
+    target.x - chairSeatPos.x,
+    0,
+    target.z - chairSeatPos.z
+  );
+  if (chairToDeskHoriz.lengthSq() < 1e-6) {
+    chairToDeskHoriz.set(0, 0, -1);
+  } else {
+    chairToDeskHoriz.normalize();
+  }
+
+  const eye = chairSeatPos
+    .clone()
+    .add(new THREE.Vector3(0, SEAT_EYE_HEIGHT_M * UNITS_PER_METRE, 0))
+    .addScaledVector(chairToDeskHoriz, -SEAT_BACK_NUDGE_M * UNITS_PER_METRE);
+
+  // Guard downward pitch <= 15 deg so the camera never stares steeply at the floor.
+  const horizDist = Math.hypot(target.x - eye.x, target.z - eye.z);
+  const maxDrop = horizDist * Math.tan(THREE.MathUtils.degToRad(MAX_DOWNWARD_PITCH_DEG));
+  if (eye.y - target.y > maxDrop) {
+    target.y = eye.y - maxDrop;
+  }
+
+  return {
+    eye,
+    target,
+    chairSeatPos,
+    laptopScreenPos,
+    monitorScreenPos,
+  };
+}
+
+function formatVec(v: THREE.Vector3): [number, number, number] {
+  return [Number(v.x.toFixed(3)), Number(v.y.toFixed(3)), Number(v.z.toFixed(3))];
+}
+
+function applyPerspectiveSeatPose(
+  persp: THREE.PerspectiveCamera,
+  pose: SeatPose,
+  aspect: number,
+  setCamera: (camera: THREE.PerspectiveCamera) => void,
+  logOnce: boolean
+): void {
+  persp.fov = SEAT_FOV;
+  persp.near = 0.05;
+  persp.far = 60;
+  persp.aspect = aspect;
+
+  // Swap default camera first, then update up/position/lookAt in the same frame.
+  setCamera(persp);
+  persp.up.set(0, 1, 0);
+  persp.position.copy(pose.eye);
+  persp.lookAt(pose.target);
+  persp.updateProjectionMatrix();
+  persp.updateMatrixWorld(true);
+
+  const forward = new THREE.Vector3();
+  persp.getWorldDirection(forward);
+  const dirToTarget = pose.target.clone().sub(pose.eye).normalize();
+  const dirChairToDesk = new THREE.Vector3(
+    pose.target.x - pose.chairSeatPos.x,
+    0,
+    pose.target.z - pose.chairSeatPos.z
+  ).normalize();
+  let dotTarget = forward.dot(dirToTarget);
+  let dotChairDesk = forward.dot(dirChairToDesk);
+
+  // Defensive flip recovery if forward ever pointed away from the desk screens.
+  if (dotTarget <= 0.99 || dotChairDesk <= 0.8) {
+    const towardScreens = pose.target.clone().sub(pose.chairSeatPos);
+    towardScreens.y = 0;
+    towardScreens.normalize();
+    pose.eye
+      .copy(pose.chairSeatPos)
+      .add(new THREE.Vector3(0, SEAT_EYE_HEIGHT_M * UNITS_PER_METRE, 0))
+      .addScaledVector(towardScreens, -SEAT_BACK_NUDGE_M * UNITS_PER_METRE);
+    persp.up.set(0, 1, 0);
+    persp.position.copy(pose.eye);
+    persp.lookAt(pose.target);
+    persp.updateMatrixWorld(true);
+    persp.getWorldDirection(forward);
+    dotTarget = forward.dot(pose.target.clone().sub(pose.eye).normalize());
+    dotChairDesk = forward.dot(
+      new THREE.Vector3(
+        pose.target.x - pose.chairSeatPos.x,
+        0,
+        pose.target.z - pose.chairSeatPos.z
+      ).normalize()
+    );
+  }
+
+  if (import.meta.env.DEV) {
+    console.assert(
+      dotTarget > 0.99,
+      `[SeatCamera] Expected dot(forward, target-eye) > 0.99, got ${dotTarget.toFixed(4)}`
+    );
+    console.assert(
+      dotChairDesk > 0.8,
+      `[SeatCamera] Expected dot(forward, chair->desk) > 0.8, got ${dotChairDesk.toFixed(4)}`
+    );
+  }
+
+  if (logOnce) {
+    const pitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(-forward.y, -1, 1)));
+    console.info('[SeatCamera]', {
+      unitsPerMetre: UNITS_PER_METRE,
+      eye: formatVec(pose.eye),
+      target: formatVec(pose.target),
+      cameraForward: formatVec(forward),
+      pitchDownDeg: Number(pitchDeg.toFixed(2)),
+      chairSeatWorld: formatVec(pose.chairSeatPos),
+      laptopScreenWorld: formatVec(pose.laptopScreenPos),
+      monitorScreenWorld: formatVec(pose.monitorScreenPos),
+      dotTarget: Number(dotTarget.toFixed(4)),
+      dotChairToDesk: Number(dotChairDesk.toFixed(4)),
+    });
+  }
+}
+
 export function CameraRig() {
-  const { camera, controls, size, set } = useThree();
+  const { camera, controls, scene, size, set } = useThree();
   const { mode } = useViewStore();
 
   const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
   const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
   const savedPoseRef = useRef<OrthoPose | null>(null);
+  const lastIdleTargetRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 1.35, 0.55));
+  const seatPoseRef = useRef<SeatPose | null>(null);
   const prevModeRef = useRef<ViewMode>('idle');
   const transitionRef = useRef<ActiveTransition | null>(null);
 
-  // Capture initial OrthographicCamera once
+  const [debugVisible, setDebugVisible] = useState(false);
+  const [debugPose, setDebugPose] = useState<SeatPose | null>(null);
+
+  // Capture initial OrthographicCamera once and initialize PerspectiveCamera
   useEffect(() => {
     if (!orthoCamRef.current && camera instanceof THREE.OrthographicCamera) {
       orthoCamRef.current = camera;
     }
     if (!perspCamRef.current) {
       perspCamRef.current = new THREE.PerspectiveCamera(
-        46,
+        SEAT_FOV,
         size.width / Math.max(1, size.height),
         0.05,
-        45
+        60
       );
     }
   }, [camera, size.height, size.width]);
@@ -96,12 +307,13 @@ export function CameraRig() {
     }
   }, [size.height, size.width]);
 
-  // Escape exits any active non-idle mode
+  // Escape exits active mode; dev-only 'V' toggles seat camera eye/target gizmo
   useEffect(() => {
-    if (mode === 'idle') return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && mode !== 'idle') {
         viewStore.exitMode();
+      } else if (import.meta.env.DEV && (e.key === 'v' || e.key === 'V')) {
+        setDebugVisible((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -123,7 +335,7 @@ export function CameraRig() {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     if (mode === 'pool' && POOL_ENABLED) {
-      const currentTarget = orbit?.target ? orbit.target.clone() : new THREE.Vector3(0, 1.35, 0.55);
+      const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
       savedPoseRef.current = {
         pos: ortho.position.clone(),
         target: currentTarget,
@@ -161,20 +373,30 @@ export function CameraRig() {
     }
 
     if (mode === 'seated') {
-      const currentTarget = orbit?.target ? orbit.target.clone() : new THREE.Vector3(0, 1.35, 0.55);
+      const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
       savedPoseRef.current = {
         pos: ortho.position.clone(),
         target: currentTarget,
         zoom: ortho.zoom,
       };
+      if (orbit) {
+        orbit.enabled = false;
+      }
 
-      persp.aspect = size.width / Math.max(1, size.height);
-      persp.position.copy(SEAT_EYE_POS);
-      persp.lookAt(SEAT_LOOK_TARGET);
-      persp.updateProjectionMatrix();
+      const initialPose = computeSeatPoseFromWorld(scene);
+      seatPoseRef.current = initialPose;
+      if (import.meta.env.DEV) {
+        setDebugPose(initialPose);
+      }
 
       if (reducedMotion) {
-        set({ camera: persp });
+        applyPerspectiveSeatPose(
+          persp,
+          initialPose,
+          size.width / Math.max(1, size.height),
+          (cam) => set({ camera: cam }),
+          true
+        );
         viewStore.setFadeOpacity(0);
         viewStore.setTransitioning(false);
         viewStore.consumeAutoOpenLaptop();
@@ -188,8 +410,8 @@ export function CameraRig() {
             target: currentTarget,
             zoom: ortho.zoom,
           },
-          approachPos: new THREE.Vector3(2.8, 3.1, 1.2),
-          approachTarget: SEAT_LOOK_TARGET.clone(),
+          approachPos: ortho.position.clone().lerp(initialPose.eye, 0.35),
+          approachTarget: initialPose.target.clone(),
           approachZoom: Math.min(size.width / 5.2, size.height / 4.4),
           swapped: false,
         };
@@ -198,7 +420,7 @@ export function CameraRig() {
     }
 
     if (mode === 'focus:bookshelf' || mode === 'focus:phone') {
-      const currentTarget = orbit?.target ? orbit.target.clone() : new THREE.Vector3(0, 1.35, 0.55);
+      const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
       savedPoseRef.current = {
         pos: ortho.position.clone(),
         target: currentTarget,
@@ -243,6 +465,7 @@ export function CameraRig() {
     if (!restore) return;
 
     if (prevMode === 'seated') {
+      seatPoseRef.current = null;
       if (reducedMotion) {
         set({ camera: ortho });
         ortho.position.copy(restore.pos);
@@ -267,7 +490,7 @@ export function CameraRig() {
       return;
     }
 
-    const fromTarget = orbit?.target ? orbit.target.clone() : new THREE.Vector3(0, 1.35, 0.55);
+    const fromTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
     if (reducedMotion) {
       ortho.position.copy(restore.pos);
       ortho.lookAt(restore.target);
@@ -292,15 +515,19 @@ export function CameraRig() {
         toMode: 'idle',
       };
     }
-  }, [controls, mode, set, size.height, size.width]);
+  }, [controls, mode, scene, set, size.height, size.width]);
 
   useFrame((_, delta) => {
+    const orbit = controls as unknown as OrbitControlsLike | null;
+    if (mode === 'idle' && orbit?.target) {
+      lastIdleTargetRef.current.copy(orbit.target);
+    }
+
     const trans = transitionRef.current;
     const ortho = orthoCamRef.current;
     const persp = perspCamRef.current;
     if (!trans || !ortho || !persp) return;
 
-    const orbit = controls as unknown as OrbitControlsLike | null;
     trans.elapsed += delta;
 
     if (trans.kind === 'ortho') {
@@ -328,7 +555,7 @@ export function CameraRig() {
     }
 
     if (trans.kind === 'enterSeated') {
-      // 0..0.45s ortho tween toward chair + 0.20..0.45s fade to black -> swap -> 0.45..0.70s fade in
+      // 0..0.45s ortho tween + 0.20..0.45s fade to black -> swap -> 0.45..0.70s fade in
       const moveT = Math.min(1, trans.elapsed / 0.45);
       const ease = moveT < 0.5 ? 4 * moveT * moveT * moveT : 1 - Math.pow(-2 * moveT + 2, 3) / 2;
 
@@ -344,10 +571,18 @@ export function CameraRig() {
 
         if (trans.elapsed >= 0.45) {
           trans.swapped = true;
-          persp.position.copy(SEAT_EYE_POS);
-          persp.lookAt(SEAT_LOOK_TARGET);
-          persp.updateProjectionMatrix();
-          set({ camera: persp });
+          const swapPose = computeSeatPoseFromWorld(scene);
+          seatPoseRef.current = swapPose;
+          if (import.meta.env.DEV) {
+            setDebugPose(swapPose);
+          }
+          applyPerspectiveSeatPose(
+            persp,
+            swapPose,
+            size.width / Math.max(1, size.height),
+            (cam) => set({ camera: cam }),
+            true
+          );
           viewStore.setFadeOpacity(1);
         }
       } else {
@@ -364,7 +599,7 @@ export function CameraRig() {
     }
 
     if (trans.kind === 'exitSeated') {
-      // 0..0.25s fade to black -> swap to ortho -> 0.25..0.75s fade in + ortho tween back
+      // 0..0.25s fade to black -> swap back to ortho -> 0.25..0.75s fade in + ortho tween back
       if (!trans.swapped) {
         const fadeInBlack = THREE.MathUtils.clamp(trans.elapsed / 0.25, 0, 1);
         viewStore.setFadeOpacity(fadeInBlack);
@@ -405,6 +640,32 @@ export function CameraRig() {
       }
     }
   });
+
+  const debugLine = useMemo(() => {
+    if (!import.meta.env.DEV || !debugVisible || !debugPose) return null;
+    const geom = new THREE.BufferGeometry().setFromPoints([debugPose.eye, debugPose.target]);
+    const mat = new THREE.LineBasicMaterial({ color: '#ffaa44' });
+    return new THREE.Line(geom, mat);
+  }, [debugPose, debugVisible]);
+
+  useEffect(() => {
+    return () => {
+      if (debugLine) {
+        debugLine.geometry.dispose();
+        (debugLine.material as THREE.Material).dispose();
+      }
+    };
+  }, [debugLine]);
+
+  if (import.meta.env.DEV && debugVisible && debugPose) {
+    return (
+      <group>
+        <axesHelper position={debugPose.eye} args={[0.25]} />
+        <axesHelper position={debugPose.target} args={[0.25]} />
+        {debugLine && <primitive object={debugLine} />}
+      </group>
+    );
+  }
 
   return null;
 }

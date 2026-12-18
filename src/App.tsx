@@ -43,13 +43,16 @@ function CameraController() {
   const resetAnimRef = useRef<ResetAnimState | null>(null);
   const defaultZoom = Math.min(size.width / 12.6, size.height / 10.6);
   const controlsLocked = mode !== 'idle' || transitioning;
+  const attachOrbit = mode !== 'seated' && !(camera instanceof THREE.PerspectiveCamera);
 
   useEffect(() => {
-    if (mode !== 'idle') return;
-    const ortho = camera as THREE.OrthographicCamera;
-    ortho.zoom = defaultZoom;
-    ortho.updateProjectionMatrix();
-  }, [camera, defaultZoom, mode]);
+    if (mode !== 'idle' || transitioning) return;
+    if (!(camera instanceof THREE.OrthographicCamera)) return;
+    camera.zoom = defaultZoom;
+    camera.updateProjectionMatrix();
+    // Re-fit zoom on viewport resize while idle without fighting exit tweens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [defaultZoom]);
 
   useEffect(() => {
     const canvas = gl.domElement;
@@ -95,6 +98,10 @@ function CameraController() {
   }, [gl]);
 
   useFrame((_, delta) => {
+    if (mode !== 'idle' || transitioning || !(camera instanceof THREE.OrthographicCamera)) {
+      resetAnimRef.current = null;
+      return;
+    }
     const anim = resetAnimRef.current;
     const controls = controlsRef.current;
     if (!anim || !controls) return;
@@ -120,6 +127,10 @@ function CameraController() {
       resetAnimRef.current = null;
     }
   });
+
+  if (!attachOrbit) {
+    return null;
+  }
 
   return (
     <OrbitControls
