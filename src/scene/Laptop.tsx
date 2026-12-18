@@ -1,156 +1,106 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../components/Interactive';
-import { palette } from '../theme/palette';
+import { FEATURES } from '../config/features';
+import { viewStore, useViewStore } from '../view/viewStore';
 import { materials } from './materials';
 
 const KEY_ROWS = 4;
 const KEY_COLS = 12;
 const KEY_COUNT = KEY_ROWS * KEY_COLS;
-const HINGE_TILT_RAD = -THREE.MathUtils.degToRad(20); // 110 deg open from closed
 
-function createEditorScreenTexture(maxAnisotropy: number): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 1536;
-  canvas.height = 900;
-  const ctx = canvas.getContext('2d');
+const CLOSED_ROT_X = Math.PI / 2 - 0.03; // Closed flat over keyboard deck
+const OPEN_ROT_X = -THREE.MathUtils.degToRad(15); // ~105 deg open from closed
+const HINGE_DURATION = 0.9;
 
-  if (ctx) {
-    ctx.scale(3, 3);
+function easeOutBack(t: number): number {
+  const c1 = 1.45;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
 
-    // Editor dark background
-    ctx.fillStyle = '#171B24';
-    ctx.fillRect(0, 0, 512, 300);
-
-    // Top title/tab bar
-    ctx.fillStyle = '#1F2532';
-    ctx.fillRect(0, 0, 512, 26);
-
-    const windowDots = ['#F2777A', '#F9CC6C', '#89CA78'];
-    windowDots.forEach((dotColor, i) => {
-      ctx.fillStyle = dotColor;
-      ctx.beginPath();
-      ctx.arc(16 + i * 14, 13, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Active tab highlight
-    ctx.fillStyle = '#293142';
-    ctx.fillRect(70, 5, 96, 21);
-    ctx.fillStyle = '#7DC4E4';
-    ctx.fillRect(70, 5, 96, 2);
-    ctx.fillStyle = '#DCE4F0';
-    ctx.font = '600 9px monospace';
-    ctx.fillText('projects.tsx', 80, 18);
-
-    // Left file sidebar
-    ctx.fillStyle = '#131720';
-    ctx.fillRect(0, 26, 92, 274);
-    const treeWidths = [56, 44, 62, 48, 54, 40, 58, 46];
-    treeWidths.forEach((w, i) => {
-      ctx.fillStyle = i === 2 ? '#7DC4E4' : '#3E485C';
-      ctx.fillRect(14, 44 + i * 22, w, 6);
-    });
-
-    // Code editor lines
-    const codeLines: Array<{ x: number; segments: Array<[number, string]> }> = [
-      { x: 112, segments: [[36, '#C695C6'], [58, '#89CA78'], [42, '#7DC4E4']] },
-      { x: 124, segments: [[28, '#F99157'], [74, '#D8DEE9']] },
-      { x: 124, segments: [[48, '#7DC4E4'], [54, '#F9CC6C'], [32, '#89CA78']] },
-      { x: 136, segments: [[64, '#89CA78'], [46, '#C695C6']] },
-      { x: 136, segments: [[84, '#D8DEE9'], [36, '#7DC4E4']] },
-      { x: 124, segments: [[42, '#F2777A'], [62, '#F9CC6C']] },
-      { x: 112, segments: [[32, '#C695C6'], [50, '#7DC4E4']] },
-      { x: 124, segments: [[72, '#89CA78'], [44, '#F99157']] },
-      { x: 136, segments: [[58, '#7DC4E4'], [68, '#D8DEE9']] },
-      { x: 124, segments: [[44, '#C695C6'], [40, '#89CA78']] },
-      { x: 112, segments: [[26, '#F9CC6C']] },
-    ];
-
-    codeLines.forEach((line, row) => {
-      let cursorX = line.x;
-      const y = 48 + row * 21;
-      line.segments.forEach(([len, color]) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(cursorX, y, len, 6);
-        cursorX += len + 8;
-      });
-    });
-
-    // Right mini dashboard panel
-    ctx.fillStyle = '#1D222E';
-    ctx.fillRect(354, 38, 144, 246);
-
-    // Status cards
-    ctx.fillStyle = '#262D3D';
-    ctx.fillRect(366, 50, 120, 48);
-    ctx.fillStyle = '#89CA78';
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText('PROJECTS', 376, 68);
-    ctx.fillStyle = '#8B96AB';
-    ctx.font = '9px sans-serif';
-    ctx.fillText('12 deployed builds', 376, 84);
-
-    ctx.fillStyle = '#262D3D';
-    ctx.fillRect(366, 108, 120, 48);
-    ctx.fillStyle = '#7DC4E4';
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText('STATUS: LIVE', 376, 126);
-    ctx.fillStyle = '#8B96AB';
-    ctx.font = '9px sans-serif';
-    ctx.fillText('60 FPS WebGL', 376, 142);
-
-    // Mini bar chart
-    const bars = [
-      { h: 42, c: '#7DC4E4' },
-      { h: 68, c: '#89CA78' },
-      { h: 52, c: '#F9CC6C' },
-      { h: 82, c: '#7DC4E4' },
-      { h: 60, c: '#C695C6' },
-    ];
-    bars.forEach((bar, i) => {
-      ctx.fillStyle = bar.c;
-      ctx.fillRect(372 + i * 22, 266 - bar.h, 14, bar.h);
-    });
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = maxAnisotropy;
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 export function Laptop() {
   const keysRef = useRef<THREE.InstancedMesh>(null);
-  const gl = useThree((state) => state.gl);
-  const maxAnisotropy = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
+  const lidRef = useRef<THREE.Group>(null);
+  const { mode, laptopOpen } = useViewStore();
 
-  const screenTexture = useMemo(() => createEditorScreenTexture(maxAnisotropy), [maxAnisotropy]);
-  const screenMaterial = useMemo(
+  const animRef = useRef({
+    targetOpen: laptopOpen,
+    progress: laptopOpen ? 1 : 0,
+    active: false,
+    elapsed: 0,
+    startProgress: laptopOpen ? 1 : 0,
+  });
+
+  const macShellMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        map: screenTexture,
-        emissiveMap: screenTexture,
-        emissive: '#ffffff',
-        emissiveIntensity: 0.85,
+        color: '#D5D9DF',
+        metalness: 0.9,
         roughness: 0.25,
-        metalness: 0.05,
+        envMapIntensity: 1.15,
       }),
-    [screenTexture]
+    []
+  );
+
+  const darkScreenMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#0D1016',
+        emissive: '#141B26',
+        emissiveIntensity: 0.25,
+        roughness: 0.14,
+        metalness: 0.1,
+      }),
+    []
+  );
+
+  const speakerGrilleMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: '#3A3E45',
+        roughness: 0.8,
+        metalness: 0.25,
+      }),
+    []
   );
 
   useEffect(() => {
     return () => {
-      screenMaterial.dispose();
-      screenTexture.dispose();
+      macShellMat.dispose();
+      darkScreenMat.dispose();
+      speakerGrilleMat.dispose();
     };
-  }, [screenMaterial, screenTexture]);
+  }, [macShellMat, darkScreenMat, speakerGrilleMat]);
+
+  useEffect(() => {
+    const anim = animRef.current;
+    if (anim.targetOpen === laptopOpen) return;
+    anim.targetOpen = laptopOpen;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (reducedMotion) {
+      anim.progress = laptopOpen ? 1 : 0;
+      anim.active = false;
+      if (lidRef.current) {
+        lidRef.current.rotation.x = laptopOpen ? OPEN_ROT_X : CLOSED_ROT_X;
+      }
+      return;
+    }
+
+    anim.startProgress = anim.progress;
+    anim.elapsed = 0;
+    anim.active = true;
+  }, [laptopOpen]);
 
   useLayoutEffect(() => {
     const inst = keysRef.current;
@@ -160,9 +110,9 @@ export function Laptop() {
 
     for (let r = 0; r < KEY_ROWS; r++) {
       for (let c = 0; c < KEY_COLS; c++) {
-        const x = (c - (KEY_COLS - 1) / 2) * 0.041;
-        const z = -0.045 + (r - (KEY_ROWS - 1) / 2) * 0.042;
-        dummy.position.set(x, 0.0255, z);
+        const x = (c - (KEY_COLS - 1) / 2) * 0.039;
+        const z = -0.05 + (r - (KEY_ROWS - 1) / 2) * 0.04;
+        dummy.position.set(x, 0.0235, z);
         dummy.updateMatrix();
         inst.setMatrixAt(idx++, dummy.matrix);
       }
@@ -170,83 +120,132 @@ export function Laptop() {
     inst.instanceMatrix.needsUpdate = true;
   }, []);
 
+  useFrame((_, delta) => {
+    const lid = lidRef.current;
+    const anim = animRef.current;
+    if (!lid || !anim.active) return;
+
+    anim.elapsed += delta;
+    const t = Math.min(1, anim.elapsed / HINGE_DURATION);
+
+    if (anim.targetOpen) {
+      const eased = easeOutBack(t);
+      anim.progress = THREE.MathUtils.lerp(anim.startProgress, 1, eased);
+    } else {
+      const eased = easeInOutCubic(t);
+      anim.progress = THREE.MathUtils.lerp(anim.startProgress, 0, eased);
+    }
+
+    lid.rotation.x = THREE.MathUtils.lerp(CLOSED_ROT_X, OPEN_ROT_X, anim.progress);
+
+    if (t >= 1) {
+      anim.progress = anim.targetOpen ? 1 : 0;
+      anim.active = false;
+      lid.rotation.x = anim.targetOpen ? OPEN_ROT_X : CLOSED_ROT_X;
+    }
+  });
+
+  const handleClick = () => {
+    if (mode === 'idle') {
+      if (FEATURES.seat) {
+        viewStore.enterSeated(true);
+      } else {
+        viewStore.toggleLaptopOpen();
+      }
+    } else if (mode === 'seated') {
+      viewStore.toggleLaptopOpen();
+    }
+  };
+
   return (
     <group position={[0.52, 0.932, -2.3]} rotation={[0, 0.22, 0]}>
-      <Interactive onClick={() => console.log('projects')}>
+      <Interactive
+        hoverLabel={
+          mode === 'idle' ? 'Open MacBook' : laptopOpen ? 'Close MacBook' : 'Open MacBook'
+        }
+        hoverScale={1.02}
+        disabled={mode !== 'idle' && mode !== 'seated'}
+        onClick={handleClick}
+      >
         <group>
-          {/* Rounded aluminum base */}
+          {/* MacBook Pro silver aluminium unibody base */}
           <RoundedBox
-            args={[0.64, 0.024, 0.45]}
+            args={[0.64, 0.022, 0.45]}
             radius={0.01}
             smoothness={4}
-            position={[0, 0.012, 0]}
-            material={materials.laptopBody}
+            position={[0, 0.011, 0]}
+            material={macShellMat}
             castShadow
             receiveShadow
           />
 
-          {/* Recessed keyboard well */}
-          <mesh position={[0, 0.0225, -0.045]} material={materials.laptopKeyboardWell}>
-            <boxGeometry args={[0.52, 0.004, 0.19]} />
+          {/* Recessed black keyboard well */}
+          <mesh position={[0, 0.0205, -0.05]} material={materials.laptopKeyboardWell}>
+            <boxGeometry args={[0.49, 0.004, 0.18]} />
           </mesh>
 
-          {/* Grid of small keycap boxes */}
+          {/* Black keys with visible gaps */}
           <instancedMesh
             ref={keysRef}
             args={[undefined, undefined, KEY_COUNT]}
             material={materials.laptopKeycap}
-            castShadow
           >
-            <boxGeometry args={[0.034, 0.006, 0.034]} />
+            <boxGeometry args={[0.032, 0.005, 0.032]} />
           </instancedMesh>
 
-          {/* Rounded trackpad */}
+          {/* Left & right speaker grille strips */}
+          {([-0.278, 0.278] as const).map((x, idx) => (
+            <mesh key={`mac-spk-${idx}`} position={[x, 0.0222, -0.05]} material={speakerGrilleMat}>
+              <boxGeometry args={[0.038, 0.0015, 0.175]} />
+            </mesh>
+          ))}
+
+          {/* Wide Force-Touch trackpad */}
           <RoundedBox
-            args={[0.18, 0.008, 0.11]}
-            radius={0.003}
+            args={[0.22, 0.006, 0.125]}
+            radius={0.0025}
             smoothness={3}
-            position={[0, 0.022, 0.135]}
-            material={materials.laptopKeyboard}
+            position={[0, 0.02, 0.128]}
+            material={materials.laptopBody}
           />
 
-          {/* Screen lid hinged at ~110 degrees */}
-          <group position={[0, 0.024, -0.212]} rotation={[HINGE_TILT_RAD, 0, 0]}>
-            {/* Aluminum lid */}
+          {/* Hinged MacBook Pro lid (closed by default, blank polished aluminum outer shell) */}
+          <group ref={lidRef} position={[0, 0.022, -0.214]} rotation={[CLOSED_ROT_X, 0, 0]}>
             <RoundedBox
-              args={[0.64, 0.41, 0.016]}
-              radius={0.006}
+              args={[0.64, 0.41, 0.012]}
+              radius={0.005}
               smoothness={4}
-              position={[0, 0.205, -0.008]}
-              material={materials.laptopBody}
+              position={[0, 0.205, -0.006]}
+              material={macShellMat}
               castShadow
               receiveShadow
             />
 
-            {/* Black bezel */}
+            {/* Thin black display bezel */}
             <RoundedBox
-              args={[0.61, 0.38, 0.008]}
+              args={[0.62, 0.39, 0.005]}
               radius={0.003}
               smoothness={3}
-              position={[0, 0.205, 0.0]}
+              position={[0, 0.205, 0.001]}
               material={materials.laptopBezel}
             />
 
-            {/* Emissive UI screen plane */}
-            <mesh position={[0, 0.205, 0.005]} material={screenMaterial}>
-              <planeGeometry args={[0.56, 0.33]} />
+            {/* Dark screen plane (MacDesktop Html overlay mounts here in Checkpoint C) */}
+            <mesh position={[0, 0.205, 0.004]} material={darkScreenMat}>
+              <planeGeometry args={[0.58, 0.362]} />
             </mesh>
+
+            {/* Camera notch at top center */}
+            <RoundedBox
+              args={[0.078, 0.018, 0.004]}
+              radius={0.002}
+              smoothness={2}
+              position={[0, 0.382, 0.005]}
+              material={materials.laptopBezel}
+            />
           </group>
         </group>
       </Interactive>
-
-      {/* Subtle screen glow cast onto keyboard & desk */}
-      <pointLight
-        position={[0, 0.2, 0.06]}
-        intensity={0.35}
-        distance={1.35}
-        decay={2}
-        color={palette.laptop.screenGlow}
-      />
     </group>
   );
 }
