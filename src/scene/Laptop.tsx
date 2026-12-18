@@ -1,11 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { RoundedBox } from '@react-three/drei';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
 import { viewStore, useViewStore } from '../view/viewStore';
 import { materials } from './materials';
+
+const LazyMacDesktop = lazy(() =>
+  import('../os/MacDesktop').then((m) => ({ default: m.MacDesktop }))
+);
 
 const KEY_ROWS = 4;
 const KEY_COLS = 12;
@@ -230,10 +234,25 @@ export function Laptop() {
               material={materials.laptopBezel}
             />
 
-            {/* Dark screen plane (MacDesktop Html overlay mounts here in Checkpoint C) */}
+            {/* Dark screen plane */}
             <mesh position={[0, 0.205, 0.004]} material={darkScreenMat}>
               <planeGeometry args={[0.58, 0.362]} />
             </mesh>
+
+            {/* Lazy-loaded 1440x900 macOS desktop canvas mounted only when seated and lid open */}
+            {FEATURES.macOS && mode === 'seated' && laptopOpen && (
+              <Html
+                transform
+                position={[0, 0.205, 0.005]}
+                scale={0.58 / 36}
+                occlude={false}
+                zIndexRange={[10, 0]}
+              >
+                <Suspense fallback={null}>
+                  <LazyMacDesktop />
+                </Suspense>
+              </Html>
+            )}
 
             {/* Camera notch at top center */}
             <RoundedBox
