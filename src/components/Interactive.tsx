@@ -1,0 +1,153 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import * as THREE from 'three';
+import { palette } from '../theme/palette';
+
+interface InteractiveProps {
+  children: ReactNode;
+  onClick?: () => void;
+  hoverEmissive?: string;
+  hoverEmissiveIntensity?: number;
+  hoverScale?: number;
+}
+
+interface MaterialPair {
+  original: THREE.Material | THREE.Material[];
+  highlighted: THREE.Material | THREE.Material[];
+}
+
+function createHighlightedMaterial(
+  mat: THREE.Material,
+  emissiveColor: THREE.Color,
+  intensity: number
+): THREE.Material {
+  const cloned = mat.clone();
+  if (
+    cloned instanceof THREE.MeshStandardMaterial ||
+    cloned instanceof THREE.MeshPhysicalMaterial
+  ) {
+    cloned.emissive = cloned.emissive.clone().lerp(emissiveColor, 0.75);
+    cloned.emissiveIntensity = Math.max(cloned.emissiveIntensity, intensity);
+  }
+  return cloned;
+}
+
+export function Interactive({
+  children,
+  onClick,
+  hoverEmissive = palette.interactive.hoverEmissive,
+  hoverEmissiveIntensity = 0.3,
+  hoverScale = 1.035,
+}: InteractiveProps) {
+  const groupRef = useRef<THREE.Group>(null);
+  const [hovered, setHovered] = useState(false);
+  const materialCacheRef = useRef<Map<THREE.Mesh, MaterialPair>>(new Map());
+  const gl = useThree((state) => state.gl);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    if (hovered) {
+      document.body.dataset.interactiveHover = 'true';
+      if (document.body.dataset.dragging !== 'true') {
+        document.body.style.cursor = 'pointer';
+        canvas.style.cursor = 'pointer';
+      }
+    } else {
+      delete document.body.dataset.interactiveHover;
+      const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
+      document.body.style.cursor = fallback;
+      canvas.style.cursor = fallback;
+    }
+
+    return () => {
+      delete document.body.dataset.interactiveHover;
+      const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
+      document.body.style.cursor = fallback;
+      canvas.style.cursor = fallback;
+    };
+  }, [hovered, gl]);
+
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+
+    const emissiveColor = new THREE.Color(hoverEmissive);
+    const cache = materialCacheRef.current;
+
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+
+      let pair = cache.get(obj);
+      if (!pair) {
+        const original = obj.material;
+        const highlighted = Array.isArray(original)
+          ? original.map((m) =>
+              createHighlightedMaterial(m, emissiveColor, hoverEmissiveIntensity)
+            )
+          : createHighlightedMaterial(original, emissiveColor, hoverEmissiveIntensity);
+
+        pair = { original, highlighted };
+        cache.set(obj, pair);
+      }
+
+      obj.material = hovered ? pair.highlighted : pair.original;
+    });
+  }, [hovered, hoverEmissive, hoverEmissiveIntensity]);
+
+  useEffect(() => {
+    const cache = materialCacheRef.current;
+    return () => {
+      cache.forEach(({ original, highlighted }, mesh) => {
+        mesh.material = original;
+        if (Array.isArray(highlighted)) {
+          highlighted.forEach((m) => m.dispose());
+        } else {
+          highlighted.dispose();
+        }
+      });
+      cache.clear();
+    };
+  }, []);
+
+  useFrame((_, delta) => {
+    const group = groupRef.current;
+    if (!group) return;
+    const target = hovered ? hoverScale : 1;
+    const alpha = 1 - Math.exp(-12 * delta);
+    group.scale.x = THREE.MathUtils.lerp(group.scale.x, target, alpha);
+    group.scale.y = THREE.MathUtils.lerp(group.scale.y, target, alpha);
+    group.scale.z = THREE.MathUtils.lerp(group.scale.z, target, alpha);
+  });
+
+  const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    setHovered(true);
+  };
+
+  const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    setHovered(false);
+  };
+
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    if (e.delta > 4) return;
+    onClick?.();
+  };
+
+  const handleDoubleClick = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+  };
+
+  return (
+    <group
+      ref={groupRef}
+      onPointerOver={handlePointerOver}
+      onPointerOut={handlePointerOut}
+      onClick={handleClick}
+      onDoubleClick={handleDoubleClick}
+    >
+      {children}
+    </group>
+  );
+}
