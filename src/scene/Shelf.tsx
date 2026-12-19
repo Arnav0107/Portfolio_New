@@ -1,9 +1,12 @@
 import { RoundedBox } from '@react-three/drei';
+import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
 import { SHELF_BOOK_SKILLS } from '../data/skills';
 import { palette } from '../theme/palette';
+import { viewStore, useViewStore } from '../view/viewStore';
 import { BinderRow, BookRow, SkillBooksRow, StackedBooks } from './Books';
 import { Plant } from './Plant';
+import { SkillsBook } from './SkillsBook';
 import { materials } from './materials';
 import { Console } from './props/Console';
 
@@ -79,60 +82,75 @@ function FramedPhoto({ position }: { position: [number, number, number] }) {
 }
 
 export function Shelf() {
+  const { mode } = useViewStore();
+
   return (
     <group position={[-2.34, 0, -2.62]}>
-      {/* Light oak toe-kick base plinth */}
-      <RoundedBox
-        args={[1.16, 0.08, 0.56]}
-        radius={0.01}
-        smoothness={3}
-        position={[0, 0.04, -0.02]}
-        material={materials.shelfLightOakTrim}
-        castShadow
-        receiveShadow
-      />
+      {/* Light oak toe-kick base plinth + frame (clickable to zoom to shelf) */}
+      <Interactive
+        disabled={!FEATURES.shelfSkills || mode !== 'idle'}
+        hoverLabel={FEATURES.shelfSkills ? 'Browse bookshelf & Skills Book' : undefined}
+        hoverEmissiveIntensity={0.08}
+        onClick={() => {
+          if (FEATURES.shelfSkills) {
+            viewStore.enterFocus('bookshelf');
+          }
+        }}
+      >
+        <group>
+          <RoundedBox
+            args={[1.16, 0.08, 0.56]}
+            radius={0.01}
+            smoothness={3}
+            position={[0, 0.04, -0.02]}
+            material={materials.shelfLightOakTrim}
+            castShadow
+            receiveShadow
+          />
 
-      {/* Left & right light oak side panels */}
-      <RoundedBox
-        args={[0.045, 2.8, 0.6]}
-        radius={0.01}
-        smoothness={3}
-        position={[-0.5775, 1.44, 0]}
-        material={materials.shelfLightOak}
-        castShadow
-        receiveShadow
-      />
-      <RoundedBox
-        args={[0.045, 2.8, 0.6]}
-        radius={0.01}
-        smoothness={3}
-        position={[0.5775, 1.44, 0]}
-        material={materials.shelfLightOak}
-        castShadow
-        receiveShadow
-      />
+          {/* Left & right light oak side panels */}
+          <RoundedBox
+            args={[0.045, 2.8, 0.6]}
+            radius={0.01}
+            smoothness={3}
+            position={[-0.5775, 1.44, 0]}
+            material={materials.shelfLightOak}
+            castShadow
+            receiveShadow
+          />
+          <RoundedBox
+            args={[0.045, 2.8, 0.6]}
+            radius={0.01}
+            smoothness={3}
+            position={[0.5775, 1.44, 0]}
+            material={materials.shelfLightOak}
+            castShadow
+            receiveShadow
+          />
 
-      {/* Soft warm grey-beige back panel */}
-      <RoundedBox
-        args={[1.12, 2.8, 0.03]}
-        radius={0.008}
-        smoothness={2}
-        position={[0, 1.44, -0.285]}
-        material={materials.shelfWarmBeigeBack}
-        castShadow
-        receiveShadow
-      />
+          {/* Soft warm grey-beige back panel */}
+          <RoundedBox
+            args={[1.12, 2.8, 0.03]}
+            radius={0.008}
+            smoothness={2}
+            position={[0, 1.44, -0.285]}
+            material={materials.shelfWarmBeigeBack}
+            castShadow
+            receiveShadow
+          />
 
-      {/* Thin top cap */}
-      <RoundedBox
-        args={[1.24, 0.032, 0.64]}
-        radius={0.01}
-        smoothness={3}
-        position={[0, 2.855, 0.005]}
-        material={materials.shelfLightOakTrim}
-        castShadow
-        receiveShadow
-      />
+          {/* Thin top cap */}
+          <RoundedBox
+            args={[1.24, 0.032, 0.64]}
+            radius={0.01}
+            smoothness={3}
+            position={[0, 2.855, 0.005]}
+            material={materials.shelfLightOakTrim}
+            castShadow
+            receiveShadow
+          />
+        </group>
+      </Interactive>
 
       {/* 5 shelves of varying height */}
       {SHELF_CENTERS_Y.map((y, idx) => (
@@ -186,16 +204,17 @@ export function Shelf() {
       <StackedBooks position={[0.16, 0.713, 0.07]} count={3} seed={21} />
       <Trophy position={[0.42, 0.713, 0.08]} />
 
-      {/* Shelf 3 (partly empty): small plant + globe + stacked books */}
+      {/* Shelf 3 (eye level): small plant + Hero leather-bound SKILLS book + globe + stacked books */}
       <Plant
-        position={[-0.36, 1.268, 0.06]}
-        scale={0.34}
+        position={[-0.41, 1.268, 0.06]}
+        scale={0.32}
         variant="desk"
         pot="white"
         seed={31}
       />
-      <Globe position={[0.04, 1.268, 0.07]} />
-      <StackedBooks position={[0.37, 1.268, 0.06]} count={2} seed={33} />
+      <SkillsBook position={[-0.14, 1.268, 0.08]} />
+      <Globe position={[0.14, 1.268, 0.07]} />
+      <StackedBooks position={[0.39, 1.268, 0.06]} count={2} seed={33} />
 
       {/* Shelf 4: skill-labeled interactive books + filler books across shelf */}
       {FEATURES.shelfSkills ? (

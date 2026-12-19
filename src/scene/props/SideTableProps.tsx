@@ -4,12 +4,24 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../../components/Interactive';
 import { FEATURES } from '../../config/features';
+import {
+  getScreenWorldPoseFromMesh,
+  useIsCompactViewport,
+  type ScreenWorldPose,
+} from '../../view/screenFocus';
 import { viewStore, useViewStore } from '../../view/viewStore';
 import { materials } from '../materials';
 
 const LazyPhoneProfile = lazy(() =>
   import('../../apps/PhoneProfile').then((m) => ({ default: m.PhoneProfile }))
 );
+
+let activePhoneScreenMesh: THREE.Mesh | null = null;
+
+export function getPhoneScreenFocusPose(): ScreenWorldPose | null {
+  if (!activePhoneScreenMesh) return null;
+  return getScreenWorldPoseFromMesh(activePhoneScreenMesh);
+}
 
 export const PROP_SCALE = 1.8;
 
@@ -233,17 +245,26 @@ function GameCasesStack({
 
 export function SideTableProps() {
   const { mode } = useViewStore();
+  const isCompact = useIsCompactViewport();
+  const phoneScreenRef = useRef<THREE.Mesh>(null);
+
+  useEffect(() => {
+    activePhoneScreenMesh = phoneScreenRef.current;
+    return () => {
+      activePhoneScreenMesh = null;
+    };
+  }, []);
 
   return (
     <group>
       {/* Zone 1 (Z ~ -1.42): Stack of 3 game cases (Camera sits on left side of Zone 1 in Desk.tsx) */}
       <GameCasesStack position={[2.72, 0.92, -1.42]} rotation={[0, 0.15, 0]} />
 
-      {/* Zone 2 (Z ~ -0.82): Phone on stand (click to zoom & view profile card) */}
+      {/* Zone 2 (Z ~ -0.82): Phone on stand (click to zoom & unlock phone UI) */}
       <group position={[2.16, 0.92, -0.82]} rotation={[0, 0.72, 0]} scale={PROP_SCALE}>
         <Interactive
           disabled={!FEATURES.phoneProfile || mode === 'focus:phone'}
-          hoverLabel={FEATURES.phoneProfile ? 'View profile card' : undefined}
+          hoverLabel={FEATURES.phoneProfile ? 'Open phone' : undefined}
           onClick={() => {
             if (FEATURES.phoneProfile) {
               viewStore.enterFocus('phone');
@@ -268,18 +289,23 @@ export function SideTableProps() {
               material={materials.phoneBody}
               castShadow
             />
-            <mesh position={[0, 0.066, 0]} rotation={[-0.28, 0, 0]} material={materials.phoneScreen}>
+            <mesh
+              ref={phoneScreenRef}
+              position={[0, 0.066, 0]}
+              rotation={[-0.28, 0, 0]}
+              material={materials.phoneScreen}
+            >
               <planeGeometry args={[0.054, 0.112]} />
             </mesh>
           </group>
         </Interactive>
 
-        {FEATURES.phoneProfile && mode === 'focus:phone' && (
+        {FEATURES.phoneProfile && mode === 'focus:phone' && !isCompact && (
           <Html
             transform
             position={[0, 0.066, 0.002]}
             rotation={[-0.28, 0, 0]}
-            scale={0.054 / 8}
+            scale={0.112 / 21.1}
             occlude={false}
             zIndexRange={[10, 0]}
           >

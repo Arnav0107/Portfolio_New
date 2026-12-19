@@ -1,44 +1,46 @@
-export interface QuoteItem {
+export interface QuotePosterItem {
+  id: string;
   headline: string;
   caption: string;
-  accent: 'terracotta' | 'sage';
+  imageSrc: string;
 }
 
-export const FEATURED_QUOTE: QuoteItem = {
-  headline: 'Build in public. Ship every day.',
-  caption: 'FIELD NOTES  •  STUDIO LOG',
-  accent: 'terracotta',
+export const FEATURED_QUOTE: QuotePosterItem = {
+  id: 'poster-featured',
+  headline: 'If you can see it in your mind, you can hold it in your hand',
+  caption: 'VISION  •  EXECUTION',
+  imageSrc: '/posters/poster-featured.jpg',
 };
 
-export const GRID_QUOTES: QuoteItem[] = [
+export const GRID_QUOTES: QuotePosterItem[] = [
   {
-    headline: "Don't trust. Verify.",
-    caption: 'ENGINEERING  •  01',
-    accent: 'terracotta',
+    id: 'poster-1',
+    headline: 'Little steps build big dreams.',
+    caption: 'PROGRESS IS STILL PROGRESS',
+    imageSrc: '/posters/poster-1.jpg',
   },
   {
-    headline: "gm. Let's build.",
-    caption: 'MORNING RITUAL  •  02',
-    accent: 'sage',
+    id: 'poster-2',
+    headline: 'Discipline',
+    caption: "TODAY'S DISCIPLINE, TOMORROW'S FREEDOM",
+    imageSrc: '/posters/poster-2.jpg',
   },
   {
-    headline: 'Stay curious.',
-    caption: 'MINDSET  •  03',
-    accent: 'terracotta',
+    id: 'poster-3',
+    headline: "I CAN'T GIVE UP",
+    caption: 'STAY THE COURSE',
+    imageSrc: '/posters/poster-3.jpg',
   },
   {
-    headline: 'One commit at a time.',
-    caption: 'MOMENTUM  •  04',
-    accent: 'sage',
+    id: 'poster-4',
+    headline: "You don't need more time, you need more focus",
+    caption: 'DEEP WORK',
+    imageSrc: '/posters/poster-4.jpg',
   },
   {
-    headline: 'Ship it.',
-    caption: 'EXECUTION  •  05',
-    accent: 'terracotta',
-  },
-  {
-    headline: 'Make it work, then make it right.',
-    caption: 'CRAFT  •  06',
-    accent: 'sage',
+    id: 'poster-5',
+    headline: 'I can do this all day',
+    caption: 'ENDURANCE',
+    imageSrc: '/posters/poster-5.jpg',
   },
 ];

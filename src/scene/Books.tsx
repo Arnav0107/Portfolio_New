@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
+import { SKILL_GROUPS } from '../data/skills';
 import { palette } from '../theme/palette';
 import { viewStore, useViewStore } from '../view/viewStore';
 import { materials } from './materials';
@@ -348,11 +349,18 @@ function SkillBook({
   return (
     <group position={position}>
       <Interactive
-        disabled={!FEATURES.shelfSkills || mode === 'seated'}
-        hoverLabel={FEATURES.shelfSkills ? `Skill: ${label} · Open shelf` : undefined}
+        disabled={!FEATURES.shelfSkills || mode === 'seated' || mode === 'focus:skillsBook'}
+        hoverLabel={FEATURES.shelfSkills ? `Skill: ${label} · Open in Skills Book` : undefined}
         onClick={() => {
           if (FEATURES.shelfSkills) {
-            viewStore.enterFocus('bookshelf');
+            const groupIdx = SKILL_GROUPS.findIndex((g) =>
+              g.items.some((item) => item.name === label)
+            );
+            if (FEATURES.skillsBook && groupIdx >= 0) {
+              viewStore.enterSkillsBook(groupIdx);
+            } else {
+              viewStore.enterFocus('bookshelf');
+            }
           }
         }}
       >

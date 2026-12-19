@@ -1,7 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { CertificateItem } from '../data/certificates';
+import { CERTIFICATES } from '../data/certificates';
 import { PROFILE } from '../data/profile';
 import { PROJECTS, type ProjectItem } from '../data/projects';
+import { viewStore, useViewStore } from '../view/viewStore';
 import { Dock, type DockAppId } from './Dock';
 import {
   AboutMeApp,
@@ -58,6 +60,7 @@ interface ManagedWindow {
 }
 
 export function MacDesktop() {
+  const { pendingProjectId, pendingCertificateId } = useViewStore();
   const [booting, setBooting] = useState(true);
   const [selectedIcon, setSelectedIcon] = useState<string | null>(null);
   const [topZ, setTopZ] = useState(12);
@@ -146,6 +149,25 @@ export function MacDesktop() {
     },
     [openOrFocusWindow]
   );
+
+  useEffect(() => {
+    if (!pendingProjectId && !pendingCertificateId) return;
+    const { projectId, certificateId } = viewStore.consumePendingOsTarget();
+    if (projectId) {
+      openProjectById(projectId);
+    }
+    if (certificateId) {
+      const cert = CERTIFICATES.find((c) => c.id === certificateId);
+      if (cert) {
+        openOrFocusWindow(
+          `cert-${cert.id}`,
+          cert.title,
+          { kind: 'certificate', cert },
+          { w: 560, h: 460 }
+        );
+      }
+    }
+  }, [openOrFocusWindow, openProjectById, pendingCertificateId, pendingProjectId]);
 
   const handleDesktopDoubleClick = (icon: DesktopIconDef) => {
     if (icon.action.kind === 'open-source') {

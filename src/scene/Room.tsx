@@ -9,7 +9,9 @@ import { Curtains } from './Curtains';
 import { Desk } from './Desk';
 import { Hutch } from './Hutch';
 import { Laptop } from './Laptop';
-import { ACTIVE_LIGHT_PRESET, LIGHT_PRESETS, Lights } from './Lights';
+import { Lights } from './Lights';
+import { ACTIVE_LIGHT_PRESET, LIGHT_PRESETS } from './Lights';
+import { Medals } from './Medals';
 import { Plant } from './Plant';
 import { PoolTable } from './PoolTable';
 import { Rug } from './Rug';
@@ -132,6 +134,7 @@ export function Room() {
       <AC />
       <Hutch />
       <Paintings />
+      <Medals />
       <WallClock position={[2.48, 2.42, -2.98]} />
       <Shelf />
       <Desk />

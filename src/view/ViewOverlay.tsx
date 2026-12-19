@@ -1,5 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { FEATURES } from '../config/features';
+import { SKILL_GROUPS } from '../data/skills';
+import {
+  TOTAL_BOOK_SPREADS,
+  turnSkillsBookTo,
+  useSkillsBookHud,
+} from '../scene/SkillsBook';
 import { useIsCompactViewport } from './screenFocus';
 import { viewStore, useViewStore } from './viewStore';
 
@@ -11,6 +17,12 @@ const LazyMacDesktop = lazy(() =>
 );
 const LazyGitHubView = lazy(() =>
   import('../github/GitHubView').then((m) => ({ default: m.GitHubView }))
+);
+const LazyPhoneProfile = lazy(() =>
+  import('../apps/PhoneProfile').then((m) => ({ default: m.PhoneProfile }))
+);
+const LazyAchievementsPage = lazy(() =>
+  import('../pages/AchievementsPage').then((m) => ({ default: m.AchievementsPage }))
 );
 
 const GLASS_STYLE: React.CSSProperties = {
@@ -35,7 +47,8 @@ const BUTTON_STYLE: React.CSSProperties = {
 };
 
 export function ViewOverlay() {
-  const { mode, fadeOpacity, hoverLabel, laptopOpen } = useViewStore();
+  const { mode, fadeOpacity, hoverLabel, laptopOpen, achievementsOpen } = useViewStore();
+  const { spread, turning } = useSkillsBookHud();
   const isCompact = useIsCompactViewport();
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1024,
@@ -52,16 +65,48 @@ export function ViewOverlay() {
 
   const isAnyFocusMode =
     mode === 'focus:bookshelf' ||
+    mode === 'focus:skillsBook' ||
     mode === 'focus:phone' ||
     mode === 'focus:laptop' ||
-    mode === 'focus:monitor';
+    mode === 'focus:monitor' ||
+    mode === 'focus:medals' ||
+    mode === 'focus:poster';
+
+  const showVignette =
+    mode === 'focus:phone' ||
+    mode === 'focus:skillsBook' ||
+    mode === 'focus:medals' ||
+    mode === 'focus:poster';
 
   const compactOsScale = Math.min((viewport.w - 16) / 1440, (viewport.h - 72) / 900);
   const compactGhScale = Math.min((viewport.w - 16) / 1120, (viewport.h - 72) / 620);
+  const compactPhoneScale = Math.min((viewport.w - 24) / 390, (viewport.h - 80) / 844);
+
+  const spreadTitle =
+    spread === 0
+      ? 'Cover & Contents'
+      : spread <= SKILL_GROUPS.length
+      ? SKILL_GROUPS[spread - 1].name
+      : 'Colophon';
 
   return (
     <>
-      {/* 250ms fade-to-black veil for seated camera transitions */}
+      {/* Subtle radial vignette during close-up focus modes */}
+      {showVignette && !achievementsOpen && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background:
+              'radial-gradient(circle at center, transparent 42%, rgba(10, 9, 8, 0.56) 100%)',
+            pointerEvents: 'none',
+            zIndex: 8,
+          }}
+        />
+      )}
+
+      {/* 250ms fade-to-black veil for camera swaps */}
       {fadeOpacity > 0.005 && (
         <div
           aria-hidden="true"
@@ -71,7 +116,7 @@ export function ViewOverlay() {
             background: '#110f0e',
             opacity: fadeOpacity,
             pointerEvents: 'none',
-            zIndex: 40,
+            zIndex: 55,
           }}
         />
       )}
@@ -134,7 +179,7 @@ export function ViewOverlay() {
       )}
 
       {/* Generic focus mode exit bar */}
-      {isAnyFocusMode && (
+      {isAnyFocusMode && !achievementsOpen && (
         <div
           style={{
             position: 'fixed',
@@ -157,10 +202,118 @@ export function ViewOverlay() {
           >
             Back (Esc)
           </button>
+          {mode === 'focus:medals' && (
+            <button
+              type="button"
+              style={BUTTON_STYLE}
+              onClick={() => viewStore.openAchievementsPage()}
+            >
+              Achievements Page
+            </button>
+          )}
+          {mode === 'focus:bookshelf' && FEATURES.skillsBook && (
+            <button
+              type="button"
+              style={BUTTON_STYLE}
+              onClick={() => viewStore.enterSkillsBook(-1)}
+            >
+              Open Skills Book
+            </button>
+          )}
         </div>
       )}
 
-      {/* Small/portrait viewport full-screen fallback for focused MacBook or GitHub monitor */}
+      {/* 3D SkillsBook HUD controls */}
+      {mode === 'focus:skillsBook' && (
+        <div
+          style={{
+            position: 'fixed',
+            bottom: '22px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '8px 12px',
+            borderRadius: '14px',
+            zIndex: 60,
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            ...GLASS_STYLE,
+          }}
+        >
+          <button
+            type="button"
+            disabled={turning || spread <= 0}
+            style={{ ...BUTTON_STYLE, opacity: turning || spread <= 0 ? 0.45 : 1 }}
+            onClick={() => turnSkillsBookTo(spread - 1)}
+          >
+            ← Prev
+          </button>
+          <button
+            type="button"
+            disabled={turning || spread === 0}
+            style={{ ...BUTTON_STYLE, opacity: turning || spread === 0 ? 0.55 : 1 }}
+            onClick={() => turnSkillsBookTo(0)}
+          >
+            Contents
+          </button>
+          <span
+            style={{
+              fontSize: '13px',
+              fontWeight: 600,
+              padding: '0 8px',
+              color: '#FFD9A0',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {spread + 1} / {TOTAL_BOOK_SPREADS} · {spreadTitle}
+          </span>
+          <button
+            type="button"
+            disabled={turning || spread >= TOTAL_BOOK_SPREADS - 1}
+            style={{
+              ...BUTTON_STYLE,
+              opacity: turning || spread >= TOTAL_BOOK_SPREADS - 1 ? 0.45 : 1,
+            }}
+            onClick={() => turnSkillsBookTo(spread + 1)}
+          >
+            Next →
+          </button>
+        </div>
+      )}
+
+      {/* Small/portrait viewport full-screen fallback for Phone, MacBook, or Monitor */}
+      {isCompact && mode === 'focus:phone' && FEATURES.phoneProfile && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            width: '100dvw',
+            height: '100dvh',
+            background: '#0f0d0c',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingTop: '48px',
+            boxSizing: 'border-box',
+            zIndex: 45,
+          }}
+        >
+          <div
+            style={{
+              width: 390,
+              height: 844,
+              transform: `scale(${compactPhoneScale})`,
+              transformOrigin: 'center center',
+            }}
+          >
+            <Suspense fallback={null}>
+              <LazyPhoneProfile />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
       {isCompact && mode === 'focus:laptop' && FEATURES.macOS && laptopOpen && (
         <div
           style={{
@@ -256,7 +409,7 @@ export function ViewOverlay() {
                 Skills &amp; Stack
               </div>
               <div style={{ fontSize: '12px', opacity: 0.72 }}>
-                Same dataset as macOS / Skills
+                Click the leather SKILLS book or any spine to read
               </div>
             </div>
             <button
@@ -272,6 +425,13 @@ export function ViewOverlay() {
             <LazySkillsPanel compact />
           </Suspense>
         </aside>
+      )}
+
+      {/* Full-screen AchievementsPage overlay (when medal wall zoomed or opened from OS) */}
+      {achievementsOpen && (
+        <Suspense fallback={null}>
+          <LazyAchievementsPage />
+        </Suspense>
       )}
     </>
   );

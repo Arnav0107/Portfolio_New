@@ -5,6 +5,7 @@ import { CERTIFICATES, type CertificateItem } from '../data/certificates';
 import { OPEN_SOURCE_CONTRIBS, type OpenSourceStatus } from '../data/openSource';
 import { PROFILE } from '../data/profile';
 import { PROJECTS, type ProjectCategory, type ProjectItem } from '../data/projects';
+import { viewStore } from '../view/viewStore';
 
 export type FinderSection =
   | 'projects'
@@ -531,9 +532,36 @@ export function FinderApp({
 
         {section === 'achievements' && (
           <div>
-            <h2 style={{ margin: '0 0 16px', fontSize: '20px', fontWeight: 700 }}>
-              Hackathons &amp; Achievements
-            </h2>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                marginBottom: '16px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 700 }}>
+                Hackathons &amp; Achievements
+              </h2>
+              <button
+                type="button"
+                onClick={() => viewStore.openAchievementsPage()}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '9px',
+                  border: '1px solid rgba(255, 184, 107, 0.4)',
+                  background: 'rgba(255, 184, 107, 0.16)',
+                  color: '#FFD9A0',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Open full page ↗
+              </button>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               {ACHIEVEMENTS.map((item) => (
                 <div

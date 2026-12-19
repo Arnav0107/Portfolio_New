@@ -7,18 +7,27 @@ export type ViewMode =
   | 'pool'
   | 'seated'
   | 'focus:bookshelf'
+  | 'focus:skillsBook'
   | 'focus:phone'
   | 'focus:laptop'
-  | 'focus:monitor';
+  | 'focus:monitor'
+  | 'focus:medals'
+  | 'focus:poster';
 
 export interface ViewSnapshot {
   mode: ViewMode;
+  previousMode: ViewMode;
   fadeOpacity: number;
   transitioning: boolean;
   hoverLabel: string | null;
   laptopOpen: boolean;
   seatAutoOpenLaptop: boolean;
   pendingFocusAfterSeat: 'laptop' | 'monitor' | null;
+  activeSkillGroupIndex: number;
+  activePosterId: string | null;
+  achievementsOpen: boolean;
+  pendingProjectId: string | null;
+  pendingCertificateId: string | null;
   // Pool fields migrated cleanly into viewStore
   tableHovered: boolean;
   pocketed: number[];
@@ -29,12 +38,18 @@ export interface ViewSnapshot {
 
 let state: ViewSnapshot = {
   mode: 'idle',
+  previousMode: 'idle',
   fadeOpacity: 0,
   transitioning: false,
   hoverLabel: null,
   laptopOpen: false,
   seatAutoOpenLaptop: false,
   pendingFocusAfterSeat: null,
+  activeSkillGroupIndex: 0,
+  activePosterId: null,
+  achievementsOpen: false,
+  pendingProjectId: null,
+  pendingCertificateId: null,
   tableHovered: false,
   pocketed: [],
   ballsMoving: false,
@@ -70,6 +85,7 @@ export const viewStore = {
     if (state.mode === 'pool' || state.transitioning) return;
     state = {
       ...state,
+      previousMode: state.mode,
       mode: 'pool',
       hoverLabel: null,
       tableHovered: false,
@@ -81,6 +97,7 @@ export const viewStore = {
     if (!FEATURES.seat || state.mode === 'seated' || state.transitioning) return;
     state = {
       ...state,
+      previousMode: state.mode,
       mode: 'seated',
       hoverLabel: null,
       tableHovered: false,
@@ -96,6 +113,7 @@ export const viewStore = {
     if (state.mode === 'seated' || state.mode === 'focus:monitor') {
       state = {
         ...state,
+        previousMode: 'seated',
         mode: 'focus:laptop',
         laptopOpen: true,
         seatAutoOpenLaptop: false,
@@ -109,6 +127,7 @@ export const viewStore = {
     // From idle: sit down first, then immediately flow into focus:laptop with lid opening.
     state = {
       ...state,
+      previousMode: 'idle',
       mode: 'seated',
       hoverLabel: null,
       tableHovered: false,
@@ -124,6 +143,7 @@ export const viewStore = {
     if (state.mode === 'seated' || state.mode === 'focus:laptop') {
       state = {
         ...state,
+        previousMode: 'seated',
         mode: 'focus:monitor',
         pendingFocusAfterSeat: null,
         hoverLabel: null,
@@ -132,9 +152,9 @@ export const viewStore = {
       emit();
       return;
     }
-    // From idle: sit down first, then flow into focus:monitor.
     state = {
       ...state,
+      previousMode: 'idle',
       mode: 'seated',
       hoverLabel: null,
       tableHovered: false,
@@ -144,17 +164,132 @@ export const viewStore = {
     emit();
   },
 
-  enterFocus(target: 'bookshelf' | 'phone'): void {
-    const nextMode: ViewMode = target === 'bookshelf' ? 'focus:bookshelf' : 'focus:phone';
+  enterFocus(target: 'bookshelf' | 'phone' | 'medals'): void {
+    const nextMode: ViewMode =
+      target === 'bookshelf'
+        ? 'focus:bookshelf'
+        : target === 'medals'
+        ? 'focus:medals'
+        : 'focus:phone';
     if (state.mode === nextMode || state.transitioning) return;
     state = {
       ...state,
+      previousMode: state.mode === 'seated' ? 'seated' : 'idle',
       mode: nextMode,
       hoverLabel: null,
       tableHovered: false,
       pendingFocusAfterSeat: null,
+      achievementsOpen: false,
     };
     emit();
+  },
+
+  enterSkillsBook(groupIndex = 0): void {
+    if (!FEATURES.skillsBook || state.transitioning) return;
+    const prev =
+      state.mode === 'focus:bookshelf'
+        ? 'focus:bookshelf'
+        : state.mode === 'seated'
+        ? 'seated'
+        : 'idle';
+    state = {
+      ...state,
+      previousMode: state.mode === 'focus:skillsBook' ? state.previousMode : prev,
+      mode: 'focus:skillsBook',
+      activeSkillGroupIndex: Math.max(0, groupIndex),
+      hoverLabel: null,
+      tableHovered: false,
+    };
+    emit();
+  },
+
+  setSkillGroupIndex(groupIndex: number): void {
+    state = {
+      ...state,
+      activeSkillGroupIndex: Math.max(0, groupIndex),
+    };
+    emit();
+  },
+
+  enterPosterFocus(posterId: string): void {
+    if (!FEATURES.posters || state.transitioning) return;
+    const prev = state.mode === 'seated' ? 'seated' : 'idle';
+    state = {
+      ...state,
+      previousMode: state.mode === 'focus:poster' ? state.previousMode : prev,
+      mode: 'focus:poster',
+      activePosterId: posterId,
+      hoverLabel: null,
+      tableHovered: false,
+    };
+    emit();
+  },
+
+  openAchievementsPage(): void {
+    state = {
+      ...state,
+      achievementsOpen: true,
+      hoverLabel: null,
+    };
+    emit();
+  },
+
+  closeAchievementsPage(): void {
+    if (!state.achievementsOpen) return;
+    state = {
+      ...state,
+      achievementsOpen: false,
+    };
+    emit();
+  },
+
+  openProjectFromOverlay(projectId: string): void {
+    if (!FEATURES.seat) return;
+    state = {
+      ...state,
+      achievementsOpen: false,
+      pendingProjectId: projectId,
+      pendingCertificateId: null,
+      previousMode: 'seated',
+      mode: 'focus:laptop',
+      laptopOpen: true,
+      seatAutoOpenLaptop: false,
+      pendingFocusAfterSeat: null,
+      hoverLabel: null,
+    };
+    emit();
+  },
+
+  openCertificateFromOverlay(certId: string): void {
+    if (!FEATURES.seat) return;
+    state = {
+      ...state,
+      achievementsOpen: false,
+      pendingCertificateId: certId,
+      pendingProjectId: null,
+      previousMode: 'seated',
+      mode: 'focus:laptop',
+      laptopOpen: true,
+      seatAutoOpenLaptop: false,
+      pendingFocusAfterSeat: null,
+      hoverLabel: null,
+    };
+    emit();
+  },
+
+  consumePendingOsTarget(): { projectId: string | null; certificateId: string | null } {
+    const out = {
+      projectId: state.pendingProjectId,
+      certificateId: state.pendingCertificateId,
+    };
+    if (!out.projectId && !out.certificateId) return out;
+    state = {
+      ...state,
+      pendingProjectId: null,
+      pendingCertificateId: null,
+    };
+    emit();
+    return out;
   },
 
   consumePendingFocus(): void {
@@ -162,6 +297,7 @@ export const viewStore = {
     if (!next) return;
     state = {
       ...state,
+      previousMode: 'seated',
       mode: next === 'laptop' ? 'focus:laptop' : 'focus:monitor',
       laptopOpen: next === 'laptop' ? true : state.laptopOpen,
       seatAutoOpenLaptop: false,
@@ -172,8 +308,30 @@ export const viewStore = {
   },
 
   exitMode(): void {
-    if (state.mode === 'idle' || state.transitioning) return;
-    // Esc/Back from laptop or monitor focus returns to seated overview (lid stays open).
+    if (state.transitioning) return;
+
+    // 1. Esc chain step 1: close overlay page first (e.g., AchievementsPage over medals)
+    if (state.achievementsOpen) {
+      state = { ...state, achievementsOpen: false };
+      emit();
+      return;
+    }
+
+    if (state.mode === 'idle') return;
+
+    // 2. Esc chain step 2: focus:skillsBook -> focus:bookshelf (or previousMode)
+    if (state.mode === 'focus:skillsBook') {
+      state = {
+        ...state,
+        mode: 'focus:bookshelf',
+        hoverLabel: null,
+        tableHovered: false,
+      };
+      emit();
+      return;
+    }
+
+    // 3. focus:laptop / focus:monitor -> seated overview (keep lid open)
     if (state.mode === 'focus:laptop' || state.mode === 'focus:monitor') {
       state = {
         ...state,
@@ -185,12 +343,23 @@ export const viewStore = {
       emit();
       return;
     }
+
+    // 4. focus:phone / focus:poster / focus:medals / focus:bookshelf / pool / seated -> previousMode or idle
+    const nextMode =
+      state.mode === 'seated' || state.mode === 'pool' || state.mode === 'focus:bookshelf'
+        ? 'idle'
+        : state.previousMode === 'seated'
+        ? 'seated'
+        : 'idle';
+
     state = {
       ...state,
-      mode: 'idle',
+      mode: nextMode,
+      previousMode: 'idle',
+      activePosterId: null,
       hoverLabel: null,
       tableHovered: false,
-      laptopOpen: false,
+      laptopOpen: nextMode === 'idle' ? false : state.laptopOpen,
       seatAutoOpenLaptop: false,
       pendingFocusAfterSeat: null,
     };

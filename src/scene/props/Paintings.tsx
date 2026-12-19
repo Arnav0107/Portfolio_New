@@ -1,14 +1,26 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useLoader, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { FEATURED_QUOTE, GRID_QUOTES, type QuoteItem } from '../../data/quotes';
+import { Interactive } from '../../components/Interactive';
+import { FEATURES } from '../../config/features';
+import { FEATURED_QUOTE, GRID_QUOTES } from '../../data/quotes';
 import { palette } from '../../theme/palette';
+import { getScreenWorldPoseFromMesh, type ScreenWorldPose } from '../../view/screenFocus';
+import { viewStore, useViewStore } from '../../view/viewStore';
 import { StackedBooks } from '../Books';
 import { Plant } from '../Plant';
 import { materials } from '../materials';
 
-function applyCrispTexture(texture: THREE.CanvasTexture, maxAnisotropy: number) {
+const posterMeshRegistry = new Map<string, THREE.Mesh>();
+
+export function getPosterScreenFocusPose(posterId: string): ScreenWorldPose | null {
+  const mesh = posterMeshRegistry.get(posterId);
+  if (!mesh) return null;
+  return getScreenWorldPoseFromMesh(mesh);
+}
+
+function applyCrispTexture(texture: THREE.Texture, maxAnisotropy: number) {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = maxAnisotropy;
   texture.generateMipmaps = true;
@@ -16,83 +28,6 @@ function applyCrispTexture(texture: THREE.CanvasTexture, maxAnisotropy: number) 
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
-}
-
-function wrapTextLines(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string[] {
-  const words = text.split(/\s+/);
-  const lines: string[] = [];
-  let current = '';
-
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-function createQuotePosterTexture(
-  quote: QuoteItem,
-  width: number,
-  height: number,
-  headlineSize: number,
-  captionSize: number,
-  maxAnisotropy: number
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-
-  if (ctx) {
-    // Cream archival paper
-    ctx.fillStyle = '#F7F1E6';
-    ctx.fillRect(0, 0, width, height);
-
-    const accentColor = quote.accent === 'terracotta' ? '#C7775B' : '#7B9982';
-    const secondaryAccent = quote.accent === 'terracotta' ? '#E4D2BE' : '#D4DFD5';
-
-    // Subtle geometric accent graphic behind/above text
-    ctx.fillStyle = secondaryAccent;
-    ctx.beginPath();
-    ctx.arc(width * 0.5, height * 0.24, Math.min(width, height) * 0.08, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = accentColor;
-    const barW = width * 0.14;
-    const barH = Math.max(4, height * 0.008);
-    ctx.fillRect((width - barW) / 2, height * 0.34, barW, barH);
-
-    // Serif headline (wrapped & centered)
-    ctx.fillStyle = '#2E2B27';
-    ctx.font = `600 ${headlineSize}px Georgia, "Times New Roman", serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const lines = wrapTextLines(ctx, quote.headline, width * 0.78);
-    const lineHeight = headlineSize * 1.24;
-    const blockStartY = height * 0.55 - ((lines.length - 1) * lineHeight) / 2;
-
-    lines.forEach((line, idx) => {
-      ctx.fillText(line, width / 2, blockStartY + idx * lineHeight);
-    });
-
-    // Small sans caption
-    ctx.fillStyle = accentColor;
-    ctx.font = `600 ${captionSize}px system-ui, -apple-system, sans-serif`;
-    ctx.fillText(quote.caption, width / 2, height * 0.84);
-  }
-
-  return applyCrispTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
 }
 
 function createBotanicalLineTexture(maxAnisotropy: number): THREE.CanvasTexture {
@@ -103,7 +38,6 @@ function createBotanicalLineTexture(maxAnisotropy: number): THREE.CanvasTexture 
 
   if (ctx) {
     ctx.scale(3.2, 3.2);
-
     ctx.fillStyle = '#F6F2E9';
     ctx.fillRect(0, 0, 320, 420);
 
@@ -138,35 +72,43 @@ function createBotanicalLineTexture(maxAnisotropy: number): THREE.CanvasTexture 
     });
   }
 
-  return applyCrispTexture(new THREE.CanvasTexture(canvas), maxAnisotropy);
+  return applyCrispTexture(new THREE.CanvasTexture(canvas), maxAnisotropy) as THREE.CanvasTexture;
 }
 
+// 5 portrait posters in a clean symmetrical 3 + 2 gallery grid
 const POSTER_POSITIONS: Array<[number, number]> = [
   [-0.35, 0.22],
   [0, 0.22],
   [0.35, 0.22],
-  [-0.35, -0.22],
-  [0, -0.22],
-  [0.35, -0.22],
+  [-0.18, -0.22],
+  [0.18, -0.22],
 ];
 
 export function Paintings() {
+  const { mode, activePosterId } = useViewStore();
   const gl = useThree((state) => state.gl);
   const maxAnisotropy = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
+  const featuredMeshRef = useRef<THREE.Mesh>(null);
+  const gridMeshRefs = useRef<Array<THREE.Mesh | null>>([]);
+
+  const allUrls = useMemo(
+    () => [FEATURED_QUOTE.imageSrc, ...GRID_QUOTES.map((q) => q.imageSrc)],
+    []
+  );
+  const loadedTextures = useLoader(THREE.TextureLoader, allUrls);
 
   const featuredTex = useMemo(
-    () => createQuotePosterTexture(FEATURED_QUOTE, 1600, 1000, 112, 30, maxAnisotropy),
-    [maxAnisotropy]
+    () => applyCrispTexture(loadedTextures[0], maxAnisotropy),
+    [loadedTextures, maxAnisotropy]
+  );
+  const gridTextures = useMemo(
+    () => loadedTextures.slice(1).map((tex) => applyCrispTexture(tex, maxAnisotropy)),
+    [loadedTextures, maxAnisotropy]
   );
   const botanicalTex = useMemo(() => createBotanicalLineTexture(maxAnisotropy), [maxAnisotropy]);
-  const gridTextures = useMemo(
-    () =>
-      GRID_QUOTES.map((q) => createQuotePosterTexture(q, 1024, 1280, 96, 26, maxAnisotropy)),
-    [maxAnisotropy]
-  );
 
   const featuredMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ map: featuredTex, roughness: 0.84 }),
+    () => new THREE.MeshStandardMaterial({ map: featuredTex, roughness: 0.78 }),
     [featuredTex]
   );
   const botanicalMat = useMemo(
@@ -174,39 +116,58 @@ export function Paintings() {
     [botanicalTex]
   );
   const gridMats = useMemo(
-    () => gridTextures.map((tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86 })),
+    () => gridTextures.map((tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })),
     [gridTextures]
   );
 
   useEffect(() => {
+    if (featuredMeshRef.current) {
+      posterMeshRegistry.set(FEATURED_QUOTE.id, featuredMeshRef.current);
+    }
+    GRID_QUOTES.forEach((q, idx) => {
+      const m = gridMeshRefs.current[idx];
+      if (m) posterMeshRegistry.set(q.id, m);
+    });
     return () => {
+      posterMeshRegistry.clear();
       featuredMat.dispose();
       botanicalMat.dispose();
       gridMats.forEach((m) => m.dispose());
-      featuredTex.dispose();
       botanicalTex.dispose();
-      gridTextures.forEach((t) => t.dispose());
     };
-  }, [featuredMat, botanicalMat, gridMats, featuredTex, botanicalTex, gridTextures]);
+  }, [featuredMat, botanicalMat, gridMats, botanicalTex]);
 
   return (
     <group>
       {/* 1. Large landscape quote poster below overhead hutch */}
       <group position={[-0.14, 1.96, -2.985]}>
-        <RoundedBox
-          args={[1.12, 0.7, 0.028]}
-          radius={0.008}
-          smoothness={4}
-          material={materials.paintingWoodFrame}
-          castShadow
-          receiveShadow
-        />
-        <mesh position={[0, 0, 0.015]} material={materials.paintingMatWhite}>
-          <planeGeometry args={[1.02, 0.6]} />
-        </mesh>
-        <mesh position={[0, 0, 0.017]} material={featuredMat}>
-          <planeGeometry args={[0.92, 0.52]} />
-        </mesh>
+        <Interactive
+          disabled={!FEATURES.posters || (mode === 'focus:poster' && activePosterId === FEATURED_QUOTE.id)}
+          hoverLabel={FEATURES.posters ? FEATURED_QUOTE.headline : undefined}
+          hoverScale={1.015}
+          onClick={() => {
+            if (FEATURES.posters) {
+              viewStore.enterPosterFocus(FEATURED_QUOTE.id);
+            }
+          }}
+        >
+          <group>
+            <RoundedBox
+              args={[1.12, 0.7, 0.028]}
+              radius={0.008}
+              smoothness={4}
+              material={materials.paintingWoodFrame}
+              castShadow
+              receiveShadow
+            />
+            <mesh position={[0, 0, 0.015]} material={materials.paintingMatWhite}>
+              <planeGeometry args={[1.02, 0.6]} />
+            </mesh>
+            <mesh ref={featuredMeshRef} position={[0, 0, 0.017]} material={featuredMat}>
+              <planeGeometry args={[0.92, 0.52]} />
+            </mesh>
+          </group>
+        </Interactive>
 
         {/* Picture light above featured quote poster */}
         <group position={[0, 0.42, 0.05]}>
@@ -260,23 +221,46 @@ export function Paintings() {
         </mesh>
       </group>
 
-      {/* 3. 2x3 Quote poster-grid (thin white frames) right of hutch */}
+      {/* 3. Clickable portrait quote poster grid right of hutch */}
       <group position={[1.36, 2.3, -2.985]}>
-        {POSTER_POSITIONS.map(([x, y], idx) => (
-          <group key={`quote-poster-${idx}`} position={[x, y, 0]}>
-            <RoundedBox
-              args={[0.31, 0.39, 0.02]}
-              radius={0.005}
-              smoothness={3}
-              material={materials.paintingWhiteFrame}
-              castShadow
-              receiveShadow
-            />
-            <mesh position={[0, 0, 0.011]} material={gridMats[idx]}>
-              <planeGeometry args={[0.27, 0.35]} />
-            </mesh>
-          </group>
-        ))}
+        {POSTER_POSITIONS.map(([x, y], idx) => {
+          const poster = GRID_QUOTES[idx];
+          if (!poster) return null;
+          return (
+            <group key={poster.id} position={[x, y, 0]}>
+              <Interactive
+                disabled={!FEATURES.posters || (mode === 'focus:poster' && activePosterId === poster.id)}
+                hoverLabel={FEATURES.posters ? poster.headline : undefined}
+                hoverScale={1.03}
+                onClick={() => {
+                  if (FEATURES.posters) {
+                    viewStore.enterPosterFocus(poster.id);
+                  }
+                }}
+              >
+                <group>
+                  <RoundedBox
+                    args={[0.31, 0.39, 0.02]}
+                    radius={0.005}
+                    smoothness={3}
+                    material={materials.paintingWhiteFrame}
+                    castShadow
+                    receiveShadow
+                  />
+                  <mesh
+                    ref={(el) => {
+                      gridMeshRefs.current[idx] = el;
+                    }}
+                    position={[0, 0, 0.011]}
+                    material={gridMats[idx]}
+                  >
+                    <planeGeometry args={[0.27, 0.35]} />
+                  </mesh>
+                </group>
+              </Interactive>
+            </group>
+          );
+        })}
       </group>
 
       {/* 4. Floating light-wood wall shelf clear of hutch & featured quote poster */}

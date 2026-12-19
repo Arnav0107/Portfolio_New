@@ -2,15 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getLaptopScreenFocusPose } from '../scene/Laptop';
+import { getMedalsFocusPose } from '../scene/Medals';
+import { getSkillsBookFocusPose } from '../scene/SkillsBook';
 import { materials } from '../scene/materials';
 import { getMonitorScreenFocusPose } from '../scene/props/Monitor';
+import { getPosterScreenFocusPose } from '../scene/props/Paintings';
+import { getPhoneScreenFocusPose } from '../scene/props/SideTableProps';
 import {
   POOL_ENABLED,
   POOL_TABLE_POS,
   TABLE_HEIGHT,
   UNITS_PER_METRE,
 } from '../scene/pool/constants';
-import { computeScreenFocusCameraPose } from './screenFocus';
+import { focusOnQuad, type FocusCameraPose, type ScreenWorldPose } from './screenFocus';
 import { viewStore, useViewStore, type ViewMode } from './viewStore';
 
 interface OrthoPose {
@@ -34,6 +38,14 @@ interface OrbitControlsLike {
   dispose?: () => void;
 }
 
+type PerspFocusMode =
+  | 'focus:laptop'
+  | 'focus:monitor'
+  | 'focus:phone'
+  | 'focus:skillsBook'
+  | 'focus:medals'
+  | 'focus:poster';
+
 type ActiveTransition =
   | {
       kind: 'ortho';
@@ -50,6 +62,14 @@ type ActiveTransition =
       approachPos: THREE.Vector3;
       approachTarget: THREE.Vector3;
       approachZoom: number;
+      swapped: boolean;
+    }
+  | {
+      kind: 'enterQuadFromOrtho';
+      elapsed: number;
+      from: OrthoPose;
+      toFocusPose: FocusCameraPose;
+      targetMode: PerspFocusMode;
       swapped: boolean;
     }
   | {
@@ -72,6 +92,7 @@ type ActiveTransition =
       toUp: THREE.Vector3;
       toFov: number;
       toNear: number;
+      openAchievementsOnEnd?: boolean;
     };
 
 const POOL_TARGET = new THREE.Vector3(
@@ -85,22 +106,52 @@ const POOL_CAM_POS = new THREE.Vector3(
   POOL_TABLE_POS[2]
 );
 
-// Focus targets for shelf skills and phone profile
 const SHELF_FOCUS_TARGET = new THREE.Vector3(-2.34, 1.42, -2.56);
 const SHELF_FOCUS_POS = new THREE.Vector3(1.2, 3.6, 1.4);
-
-const PHONE_FOCUS_TARGET = new THREE.Vector3(2.16, 1.04, -0.82);
-const PHONE_FOCUS_POS = new THREE.Vector3(4.6, 2.5, 1.5);
 
 const SEAT_EYE_HEIGHT_M = 0.75;
 const SEAT_BACK_NUDGE_M = 0.1;
 const SEAT_FOV = 47;
 const SEAT_NEAR = 0.05;
 const FOCUS_FOV = 40;
-const FOCUS_FILL_RATIO = 0.94;
 const FOCUS_NEAR = 0.02;
 const FOCUS_TWEEN_DURATION = 0.85;
 const MAX_DOWNWARD_PITCH_DEG = 15;
+
+function isPerspFocusMode(mode: ViewMode): mode is PerspFocusMode {
+  return (
+    mode === 'focus:laptop' ||
+    mode === 'focus:monitor' ||
+    mode === 'focus:phone' ||
+    mode === 'focus:skillsBook' ||
+    mode === 'focus:medals' ||
+    mode === 'focus:poster'
+  );
+}
+
+function getQuadPoseForMode(
+  mode: PerspFocusMode,
+  activePosterId: string | null
+): { pose: ScreenWorldPose | null; fill: number; fov: number } {
+  switch (mode) {
+    case 'focus:laptop':
+      return { pose: getLaptopScreenFocusPose(), fill: 0.94, fov: FOCUS_FOV };
+    case 'focus:monitor':
+      return { pose: getMonitorScreenFocusPose(), fill: 0.94, fov: FOCUS_FOV };
+    case 'focus:phone':
+      return { pose: getPhoneScreenFocusPose(), fill: 0.92, fov: FOCUS_FOV };
+    case 'focus:skillsBook':
+      return { pose: getSkillsBookFocusPose(), fill: 0.9, fov: FOCUS_FOV };
+    case 'focus:medals':
+      return { pose: getMedalsFocusPose(), fill: 0.86, fov: FOCUS_FOV };
+    case 'focus:poster':
+      return {
+        pose: activePosterId ? getPosterScreenFocusPose(activePosterId) : null,
+        fill: 0.92,
+        fov: FOCUS_FOV,
+      };
+  }
+}
 
 function findSeatAndScreenMeshes(scene: THREE.Scene): {
   chairSeatMesh: THREE.Mesh | null;
@@ -151,27 +202,12 @@ function computeSeatPoseFromWorld(scene: THREE.Scene): SeatPose {
   const laptopScreenPos = new THREE.Vector3(0.47, 0.96, -2.31);
   const monitorScreenPos = new THREE.Vector3(1.64, 1.33, -2.52);
 
-  if (chairSeatMesh) {
-    chairSeatMesh.getWorldPosition(chairSeatPos);
-  } else if (import.meta.env.DEV) {
-    console.warn('[SeatCamera] Chair seat mesh not found via traverse; using world fallback.');
-  }
-
-  if (laptopScreenMesh) {
-    laptopScreenMesh.getWorldPosition(laptopScreenPos);
-  } else if (import.meta.env.DEV) {
-    console.warn('[SeatCamera] Laptop screen mesh not found via traverse; using world fallback.');
-  }
-
-  if (monitorScreenMesh) {
-    monitorScreenMesh.getWorldPosition(monitorScreenPos);
-  } else if (import.meta.env.DEV) {
-    console.warn('[SeatCamera] Monitor screen mesh not found via traverse; using world fallback.');
-  }
+  if (chairSeatMesh) chairSeatMesh.getWorldPosition(chairSeatPos);
+  if (laptopScreenMesh) laptopScreenMesh.getWorldPosition(laptopScreenPos);
+  if (monitorScreenMesh) monitorScreenMesh.getWorldPosition(monitorScreenPos);
 
   const target = laptopScreenPos.clone().add(monitorScreenPos).multiplyScalar(0.5);
 
-  // Derive horizontal forward toward the screens from actual world positions (never chair local axes).
   const chairToDeskHoriz = new THREE.Vector3(
     target.x - chairSeatPos.x,
     0,
@@ -188,39 +224,26 @@ function computeSeatPoseFromWorld(scene: THREE.Scene): SeatPose {
     .add(new THREE.Vector3(0, SEAT_EYE_HEIGHT_M * UNITS_PER_METRE, 0))
     .addScaledVector(chairToDeskHoriz, -SEAT_BACK_NUDGE_M * UNITS_PER_METRE);
 
-  // Guard downward pitch <= 15 deg so the camera never stares steeply at the floor.
   const horizDist = Math.hypot(target.x - eye.x, target.z - eye.z);
   const maxDrop = horizDist * Math.tan(THREE.MathUtils.degToRad(MAX_DOWNWARD_PITCH_DEG));
   if (eye.y - target.y > maxDrop) {
     target.y = eye.y - maxDrop;
   }
 
-  return {
-    eye,
-    target,
-    chairSeatPos,
-    laptopScreenPos,
-    monitorScreenPos,
-  };
-}
-
-function formatVec(v: THREE.Vector3): [number, number, number] {
-  return [Number(v.x.toFixed(3)), Number(v.y.toFixed(3)), Number(v.z.toFixed(3))];
+  return { eye, target, chairSeatPos, laptopScreenPos, monitorScreenPos };
 }
 
 function applyPerspectiveSeatPose(
   persp: THREE.PerspectiveCamera,
   pose: SeatPose,
   aspect: number,
-  setCamera: (camera: THREE.PerspectiveCamera) => void,
-  logOnce: boolean
+  setCamera: (camera: THREE.PerspectiveCamera) => void
 ): void {
   persp.fov = SEAT_FOV;
-  persp.near = 0.05;
+  persp.near = SEAT_NEAR;
   persp.far = 60;
   persp.aspect = aspect;
 
-  // Swap default camera first, then update up/position/lookAt in the same frame.
   setCamera(persp);
   persp.up.set(0, 1, 0);
   persp.position.copy(pose.eye);
@@ -236,64 +259,22 @@ function applyPerspectiveSeatPose(
     0,
     pose.target.z - pose.chairSeatPos.z
   ).normalize();
-  let dotTarget = forward.dot(dirToTarget);
-  let dotChairDesk = forward.dot(dirChairToDesk);
-
-  // Defensive flip recovery if forward ever pointed away from the desk screens.
-  if (dotTarget <= 0.99 || dotChairDesk <= 0.8) {
-    const towardScreens = pose.target.clone().sub(pose.chairSeatPos);
-    towardScreens.y = 0;
-    towardScreens.normalize();
-    pose.eye
-      .copy(pose.chairSeatPos)
-      .add(new THREE.Vector3(0, SEAT_EYE_HEIGHT_M * UNITS_PER_METRE, 0))
-      .addScaledVector(towardScreens, -SEAT_BACK_NUDGE_M * UNITS_PER_METRE);
-    persp.up.set(0, 1, 0);
-    persp.position.copy(pose.eye);
-    persp.lookAt(pose.target);
-    persp.updateMatrixWorld(true);
-    persp.getWorldDirection(forward);
-    dotTarget = forward.dot(pose.target.clone().sub(pose.eye).normalize());
-    dotChairDesk = forward.dot(
-      new THREE.Vector3(
-        pose.target.x - pose.chairSeatPos.x,
-        0,
-        pose.target.z - pose.chairSeatPos.z
-      ).normalize()
-    );
-  }
 
   if (import.meta.env.DEV) {
     console.assert(
-      dotTarget > 0.99,
-      `[SeatCamera] Expected dot(forward, target-eye) > 0.99, got ${dotTarget.toFixed(4)}`
+      forward.dot(dirToTarget) > 0.99,
+      `[SeatCamera] Expected dot(forward, target-eye) > 0.99`
     );
     console.assert(
-      dotChairDesk > 0.8,
-      `[SeatCamera] Expected dot(forward, chair->desk) > 0.8, got ${dotChairDesk.toFixed(4)}`
+      forward.dot(dirChairToDesk) > 0.8,
+      `[SeatCamera] Expected dot(forward, chair->desk) > 0.8`
     );
-  }
-
-  if (logOnce) {
-    const pitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(-forward.y, -1, 1)));
-    console.info('[SeatCamera]', {
-      unitsPerMetre: UNITS_PER_METRE,
-      eye: formatVec(pose.eye),
-      target: formatVec(pose.target),
-      cameraForward: formatVec(forward),
-      pitchDownDeg: Number(pitchDeg.toFixed(2)),
-      chairSeatWorld: formatVec(pose.chairSeatPos),
-      laptopScreenWorld: formatVec(pose.laptopScreenPos),
-      monitorScreenWorld: formatVec(pose.monitorScreenPos),
-      dotTarget: Number(dotTarget.toFixed(4)),
-      dotChairToDesk: Number(dotChairDesk.toFixed(4)),
-    });
   }
 }
 
 export function CameraRig() {
   const { camera, controls, scene, size, set } = useThree();
-  const { mode } = useViewStore();
+  const { mode, activePosterId } = useViewStore();
 
   const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
   const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -306,7 +287,6 @@ export function CameraRig() {
   const [debugVisible, setDebugVisible] = useState(false);
   const [debugPose, setDebugPose] = useState<SeatPose | null>(null);
 
-  // Capture initial OrthographicCamera once and initialize PerspectiveCamera
   useEffect(() => {
     if (!orthoCamRef.current && camera instanceof THREE.OrthographicCamera) {
       orthoCamRef.current = camera;
@@ -315,64 +295,67 @@ export function CameraRig() {
       perspCamRef.current = new THREE.PerspectiveCamera(
         SEAT_FOV,
         size.width / Math.max(1, size.height),
-        0.05,
+        SEAT_NEAR,
         60
       );
     }
   }, [camera, size.height, size.width]);
 
-  // Keep PerspectiveCamera aspect synced on resize, and recompute screen focus distance d
+  // Recompute focusOnQuad distance on resize while in any quad focus mode
   useEffect(() => {
     const p = perspCamRef.current;
     if (!p) return;
     const aspect = size.width / Math.max(1, size.height);
     p.aspect = aspect;
 
-    if (mode === 'focus:laptop' || mode === 'focus:monitor') {
-      const screenPose =
-        mode === 'focus:laptop' ? getLaptopScreenFocusPose() : getMonitorScreenFocusPose();
-      if (screenPose) {
-        const focusPose = computeScreenFocusCameraPose(
-          screenPose,
-          aspect,
-          FOCUS_FOV,
-          FOCUS_FILL_RATIO
-        );
-        const trans = transitionRef.current;
-        if (trans && trans.kind === 'perspFocus') {
-          trans.toPos.copy(focusPose.position);
-          trans.toQuat.copy(focusPose.quaternion);
-          trans.toUp.copy(focusPose.up);
-          trans.toFov = focusPose.fov;
-        } else if (!trans && camera === p) {
-          p.near = FOCUS_NEAR;
-          p.far = 60;
-          p.fov = focusPose.fov;
-          p.up.copy(focusPose.up);
-          p.position.copy(focusPose.position);
-          p.quaternion.copy(focusPose.quaternion);
-          p.updateProjectionMatrix();
-          p.updateMatrixWorld(true);
-          return;
+    if (isPerspFocusMode(mode)) {
+      const { pose, fill, fov } = getQuadPoseForMode(mode, activePosterId);
+      if (pose) {
+        const focusPose = focusOnQuad(pose, { fill, fov, aspect });
+        if (focusPose) {
+          const trans = transitionRef.current;
+          if (trans && (trans.kind === 'perspFocus' || trans.kind === 'enterQuadFromOrtho')) {
+            if (trans.kind === 'perspFocus') {
+              trans.toPos.copy(focusPose.position);
+              trans.toQuat.copy(focusPose.quaternion);
+              trans.toUp.copy(focusPose.up);
+              trans.toFov = focusPose.fov;
+            } else {
+              trans.toFocusPose = focusPose;
+            }
+          } else if (!trans && camera === p) {
+            p.near = FOCUS_NEAR;
+            p.far = 60;
+            p.fov = focusPose.fov;
+            p.up.copy(focusPose.up);
+            p.position.copy(focusPose.position);
+            p.quaternion.copy(focusPose.quaternion);
+            p.updateProjectionMatrix();
+            p.updateMatrixWorld(true);
+            return;
+          }
         }
       }
     }
 
     p.updateProjectionMatrix();
-  }, [camera, mode, size.height, size.width]);
+  }, [activePosterId, camera, mode, size.height, size.width]);
 
-  // Escape exits active mode; dev-only 'V' toggles seat camera eye/target gizmo
+  // Escape chain: overlay page -> focus view -> previous mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && mode !== 'idle') {
-        viewStore.exitMode();
+      if (e.key === 'Escape') {
+        const snap = viewStore.getSnapshot();
+        if (snap.achievementsOpen || snap.mode !== 'idle') {
+          viewStore.exitMode();
+        }
       } else if (import.meta.env.DEV && (e.key === 'v' || e.key === 'V')) {
         setDebugVisible((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode]);
+  }, []);
 
   useEffect(() => {
     if (mode === prevModeRef.current) return;
@@ -387,6 +370,7 @@ export function CameraRig() {
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const aspect = size.width / Math.max(1, size.height);
 
     if (mode === 'pool' && POOL_ENABLED) {
       const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
@@ -414,11 +398,7 @@ export function CameraRig() {
           kind: 'ortho',
           elapsed: 0,
           duration: 0.9,
-          from: {
-            pos: ortho.position.clone(),
-            target: currentTarget,
-            zoom: ortho.zoom,
-          },
+          from: { pos: ortho.position.clone(), target: currentTarget, zoom: ortho.zoom },
           to: targetPose,
           toMode: 'pool',
         };
@@ -427,17 +407,10 @@ export function CameraRig() {
     }
 
     if (mode === 'seated') {
-      // Returning from screen focus back to seated overview (keep lid open, tween persp camera)
-      if (prevMode === 'focus:laptop' || prevMode === 'focus:monitor') {
+      if (isPerspFocusMode(prevMode)) {
         const seatPose = seatPoseRef.current ?? computeSeatPoseFromWorld(scene);
         seatPoseRef.current = seatPose;
-
-        const scratch = new THREE.PerspectiveCamera(
-          SEAT_FOV,
-          size.width / Math.max(1, size.height),
-          SEAT_NEAR,
-          60
-        );
+        const scratch = new THREE.PerspectiveCamera(SEAT_FOV, aspect, SEAT_NEAR, 60);
         scratch.up.set(0, 1, 0);
         scratch.position.copy(seatPose.eye);
         scratch.lookAt(seatPose.target);
@@ -479,24 +452,14 @@ export function CameraRig() {
         target: currentTarget,
         zoom: ortho.zoom,
       };
-      if (orbit) {
-        orbit.enabled = false;
-      }
+      if (orbit) orbit.enabled = false;
 
       const initialPose = computeSeatPoseFromWorld(scene);
       seatPoseRef.current = initialPose;
-      if (import.meta.env.DEV) {
-        setDebugPose(initialPose);
-      }
+      if (import.meta.env.DEV) setDebugPose(initialPose);
 
       if (reducedMotion) {
-        applyPerspectiveSeatPose(
-          persp,
-          initialPose,
-          size.width / Math.max(1, size.height),
-          (cam) => set({ camera: cam }),
-          true
-        );
+        applyPerspectiveSeatPose(persp, initialPose, aspect, (cam) => set({ camera: cam }));
         viewStore.setFadeOpacity(0);
         viewStore.setTransitioning(false);
         viewStore.consumeAutoOpenLaptop();
@@ -506,11 +469,7 @@ export function CameraRig() {
         transitionRef.current = {
           kind: 'enterSeated',
           elapsed: 0,
-          from: {
-            pos: ortho.position.clone(),
-            target: currentTarget,
-            zoom: ortho.zoom,
-          },
+          from: { pos: ortho.position.clone(), target: currentTarget, zoom: ortho.zoom },
           approachPos: ortho.position.clone().lerp(initialPose.eye, 0.35),
           approachTarget: initialPose.target.clone(),
           approachZoom: Math.min(size.width / 5.2, size.height / 4.4),
@@ -520,28 +479,80 @@ export function CameraRig() {
       return;
     }
 
-    if (mode === 'focus:laptop' || mode === 'focus:monitor') {
-      const screenPose =
-        mode === 'focus:laptop' ? getLaptopScreenFocusPose() : getMonitorScreenFocusPose();
-      if (!screenPose) return;
+    if (mode === 'focus:bookshelf') {
+      const shelfPose: OrthoPose = {
+        pos: SHELF_FOCUS_POS.clone(),
+        target: SHELF_FOCUS_TARGET.clone(),
+        zoom: Math.min(size.width / 4.6, size.height / 3.5),
+      };
 
-      const aspect = size.width / Math.max(1, size.height);
-      const focusPose = computeScreenFocusCameraPose(
-        screenPose,
-        aspect,
-        FOCUS_FOV,
-        FOCUS_FILL_RATIO
-      );
+      // Returning from open SkillsBook (perspective) back to shelf overview (ortho)
+      if (prevMode === 'focus:skillsBook') {
+        if (reducedMotion) {
+          set({ camera: ortho });
+          ortho.position.copy(shelfPose.pos);
+          ortho.lookAt(shelfPose.target);
+          ortho.zoom = shelfPose.zoom;
+          ortho.updateProjectionMatrix();
+          viewStore.setFadeOpacity(0);
+          viewStore.setTransitioning(false);
+        } else {
+          viewStore.setTransitioning(true);
+          transitionRef.current = {
+            kind: 'exitSeated',
+            elapsed: 0,
+            to: shelfPose,
+            swapped: false,
+          };
+        }
+        return;
+      }
 
-      if (import.meta.env.DEV) {
-        console.info('[ScreenFocus]', {
-          mode,
-          distance: Number(focusPose.distance.toFixed(4)),
-          fov: focusPose.fov,
-          aspect: Number(aspect.toFixed(3)),
-          screenW: screenPose.width,
-          screenH: screenPose.height,
-        });
+      const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
+      savedPoseRef.current = {
+        pos: ortho.position.clone(),
+        target: currentTarget,
+        zoom: ortho.zoom,
+      };
+
+      if (reducedMotion) {
+        ortho.position.copy(shelfPose.pos);
+        ortho.lookAt(shelfPose.target);
+        ortho.zoom = shelfPose.zoom;
+        ortho.updateProjectionMatrix();
+        if (orbit?.target) orbit.target.copy(shelfPose.target);
+      } else {
+        viewStore.setTransitioning(true);
+        transitionRef.current = {
+          kind: 'ortho',
+          elapsed: 0,
+          duration: 0.8,
+          from: { pos: ortho.position.clone(), target: currentTarget, zoom: ortho.zoom },
+          to: shelfPose,
+          toMode: mode,
+        };
+      }
+      return;
+    }
+
+    // Unified quad focus via focusOnQuad (laptop, monitor, phone, skillsBook, medals, poster)
+    if (isPerspFocusMode(mode)) {
+      const { pose, fill, fov } = getQuadPoseForMode(mode, activePosterId);
+      if (!pose) return;
+      const focusPose = focusOnQuad(pose, { fill, fov, aspect });
+      if (!focusPose) return;
+
+      const cameFromOrtho = !(camera instanceof THREE.PerspectiveCamera);
+      if (cameFromOrtho) {
+        if (prevMode !== 'focus:bookshelf') {
+          const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
+          savedPoseRef.current = {
+            pos: ortho.position.clone(),
+            target: currentTarget,
+            zoom: ortho.zoom,
+          };
+        }
+        if (orbit) orbit.enabled = false;
       }
 
       if (reducedMotion) {
@@ -555,6 +566,27 @@ export function CameraRig() {
         persp.quaternion.copy(focusPose.quaternion);
         persp.updateProjectionMatrix();
         persp.updateMatrixWorld(true);
+        viewStore.setFadeOpacity(0);
+        if (mode === 'focus:medals') {
+          viewStore.openAchievementsPage();
+        }
+        return;
+      }
+
+      if (cameFromOrtho) {
+        viewStore.setTransitioning(true);
+        transitionRef.current = {
+          kind: 'enterQuadFromOrtho',
+          elapsed: 0,
+          from: {
+            pos: ortho.position.clone(),
+            target: orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone(),
+            zoom: ortho.zoom,
+          },
+          toFocusPose: focusPose,
+          targetMode: mode,
+          swapped: false,
+        };
       } else {
         set({ camera: persp });
         viewStore.setTransitioning(true);
@@ -572,47 +604,7 @@ export function CameraRig() {
           toUp: focusPose.up,
           toFov: focusPose.fov,
           toNear: FOCUS_NEAR,
-        };
-      }
-      return;
-    }
-
-    if (mode === 'focus:bookshelf' || mode === 'focus:phone') {
-      const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
-      savedPoseRef.current = {
-        pos: ortho.position.clone(),
-        target: currentTarget,
-        zoom: ortho.zoom,
-      };
-
-      const isShelf = mode === 'focus:bookshelf';
-      const targetPose: OrthoPose = {
-        pos: (isShelf ? SHELF_FOCUS_POS : PHONE_FOCUS_POS).clone(),
-        target: (isShelf ? SHELF_FOCUS_TARGET : PHONE_FOCUS_TARGET).clone(),
-        zoom: isShelf
-          ? Math.min(size.width / 4.6, size.height / 3.5)
-          : Math.min(size.width / 1.4, size.height / 1.15),
-      };
-
-      if (reducedMotion) {
-        ortho.position.copy(targetPose.pos);
-        ortho.lookAt(targetPose.target);
-        ortho.zoom = targetPose.zoom;
-        ortho.updateProjectionMatrix();
-        if (orbit?.target) orbit.target.copy(targetPose.target);
-      } else {
-        viewStore.setTransitioning(true);
-        transitionRef.current = {
-          kind: 'ortho',
-          elapsed: 0,
-          duration: 0.8,
-          from: {
-            pos: ortho.position.clone(),
-            target: currentTarget,
-            zoom: ortho.zoom,
-          },
-          to: targetPose,
-          toMode: mode,
+          openAchievementsOnEnd: mode === 'focus:medals',
         };
       }
       return;
@@ -622,7 +614,7 @@ export function CameraRig() {
     const restore = savedPoseRef.current;
     if (!restore) return;
 
-    if (prevMode === 'seated') {
+    if (prevMode === 'seated' || isPerspFocusMode(prevMode)) {
       seatPoseRef.current = null;
       if (reducedMotion) {
         set({ camera: ortho });
@@ -664,16 +656,12 @@ export function CameraRig() {
         kind: 'ortho',
         elapsed: 0,
         duration: 0.85,
-        from: {
-          pos: ortho.position.clone(),
-          target: fromTarget,
-          zoom: ortho.zoom,
-        },
+        from: { pos: ortho.position.clone(), target: fromTarget, zoom: ortho.zoom },
         to: restore,
         toMode: 'idle',
       };
     }
-  }, [controls, mode, scene, set, size.height, size.width]);
+  }, [activePosterId, camera, controls, mode, scene, set, size.height, size.width]);
 
   useFrame((_, delta) => {
     const orbit = controls as unknown as OrbitControlsLike | null;
@@ -700,9 +688,7 @@ export function CameraRig() {
 
       if (orbit?.target) {
         orbit.target.copy(look);
-        if (trans.toMode === 'idle') {
-          orbit.update();
-        }
+        if (trans.toMode === 'idle') orbit.update();
       }
 
       if (t >= 1) {
@@ -713,7 +699,6 @@ export function CameraRig() {
     }
 
     if (trans.kind === 'enterSeated') {
-      // 0..0.45s ortho tween + 0.20..0.45s fade to black -> swap -> 0.45..0.70s fade in
       const moveT = Math.min(1, trans.elapsed / 0.45);
       const ease = moveT < 0.5 ? 4 * moveT * moveT * moveT : 1 - Math.pow(-2 * moveT + 2, 3) / 2;
 
@@ -724,34 +709,91 @@ export function CameraRig() {
         ortho.zoom = THREE.MathUtils.lerp(trans.from.zoom, trans.approachZoom, ease);
         ortho.updateProjectionMatrix();
 
-        const fadeInBlack = THREE.MathUtils.clamp((trans.elapsed - 0.2) / 0.25, 0, 1);
-        viewStore.setFadeOpacity(fadeInBlack);
+        viewStore.setFadeOpacity(THREE.MathUtils.clamp((trans.elapsed - 0.2) / 0.25, 0, 1));
 
         if (trans.elapsed >= 0.45) {
           trans.swapped = true;
           const swapPose = computeSeatPoseFromWorld(scene);
           seatPoseRef.current = swapPose;
-          if (import.meta.env.DEV) {
-            setDebugPose(swapPose);
-          }
+          if (import.meta.env.DEV) setDebugPose(swapPose);
           applyPerspectiveSeatPose(
             persp,
             swapPose,
             size.width / Math.max(1, size.height),
-            (cam) => set({ camera: cam }),
-            true
+            (cam) => set({ camera: cam })
           );
           viewStore.setFadeOpacity(1);
         }
       } else {
-        const fadeOutBlack = 1 - THREE.MathUtils.clamp((trans.elapsed - 0.45) / 0.25, 0, 1);
-        viewStore.setFadeOpacity(fadeOutBlack);
+        viewStore.setFadeOpacity(1 - THREE.MathUtils.clamp((trans.elapsed - 0.45) / 0.25, 0, 1));
         if (trans.elapsed >= 0.7) {
           viewStore.setFadeOpacity(0);
           transitionRef.current = null;
           viewStore.setTransitioning(false);
           viewStore.consumeAutoOpenLaptop();
           viewStore.consumePendingFocus();
+        }
+      }
+      return;
+    }
+
+    if (trans.kind === 'enterQuadFromOrtho') {
+      // Smooth 0.35s ortho nudge + fade -> swap to persp pulled back 35% -> ease smoothly to quad
+      const p = trans.toFocusPose;
+      if (!trans.swapped) {
+        const moveT = Math.min(1, trans.elapsed / 0.3);
+        const ease = moveT < 0.5 ? 4 * moveT * moveT * moveT : 1 - Math.pow(-2 * moveT + 2, 3) / 2;
+        ortho.position.copy(trans.from.pos).lerp(p.position, ease * 0.25);
+        ortho.lookAt(trans.from.target.clone().lerp(p.target, ease * 0.45));
+        ortho.zoom = THREE.MathUtils.lerp(trans.from.zoom, trans.from.zoom * 1.35, ease);
+        ortho.updateProjectionMatrix();
+
+        viewStore.setFadeOpacity(THREE.MathUtils.clamp((trans.elapsed - 0.08) / 0.22, 0, 1));
+
+        if (trans.elapsed >= 0.3) {
+          trans.swapped = true;
+          const pulledBackPos = p.position.clone().lerp(trans.from.pos, 0.06);
+          persp.near = FOCUS_NEAR;
+          persp.far = 60;
+          persp.fov = p.fov + 8;
+          persp.aspect = size.width / Math.max(1, size.height);
+          persp.up.copy(p.up);
+          persp.position.copy(pulledBackPos);
+          persp.lookAt(p.target);
+          persp.updateProjectionMatrix();
+          persp.updateMatrixWorld(true);
+          set({ camera: persp });
+          viewStore.setFadeOpacity(1);
+        }
+      } else {
+        const zoomT = Math.min(1, (trans.elapsed - 0.3) / 0.55);
+        const ease = zoomT < 0.5 ? 4 * zoomT * zoomT * zoomT : 1 - Math.pow(-2 * zoomT + 2, 3) / 2;
+        const startPos = p.position.clone().lerp(trans.from.pos, 0.06);
+
+        persp.position.copy(startPos).lerp(p.position, ease);
+        persp.quaternion.slerp(p.quaternion, Math.min(1, ease * 1.2 + 0.1));
+        persp.up.copy(p.up);
+        persp.fov = THREE.MathUtils.lerp(p.fov + 8, p.fov, ease);
+        persp.near = FOCUS_NEAR;
+        persp.updateProjectionMatrix();
+        persp.updateMatrixWorld(true);
+
+        viewStore.setFadeOpacity(1 - THREE.MathUtils.clamp((trans.elapsed - 0.3) / 0.22, 0, 1));
+
+        if (zoomT >= 1) {
+          persp.position.copy(p.position);
+          persp.quaternion.copy(p.quaternion);
+          persp.up.copy(p.up);
+          persp.fov = p.fov;
+          persp.near = FOCUS_NEAR;
+          persp.updateProjectionMatrix();
+          persp.updateMatrixWorld(true);
+          viewStore.setFadeOpacity(0);
+          transitionRef.current = null;
+          viewStore.setTransitioning(false);
+          if (trans.targetMode === 'focus:medals') {
+            viewStore.openAchievementsPage();
+          }
         }
       }
       return;
@@ -779,15 +821,16 @@ export function CameraRig() {
         persp.updateMatrixWorld(true);
         transitionRef.current = null;
         viewStore.setTransitioning(false);
+        if (trans.openAchievementsOnEnd) {
+          viewStore.openAchievementsPage();
+        }
       }
       return;
     }
 
     if (trans.kind === 'exitSeated') {
-      // 0..0.25s fade to black -> swap back to ortho -> 0.25..0.75s fade in + ortho tween back
       if (!trans.swapped) {
-        const fadeInBlack = THREE.MathUtils.clamp(trans.elapsed / 0.25, 0, 1);
-        viewStore.setFadeOpacity(fadeInBlack);
+        viewStore.setFadeOpacity(THREE.MathUtils.clamp(trans.elapsed / 0.25, 0, 1));
         if (trans.elapsed >= 0.25) {
           trans.swapped = true;
           set({ camera: ortho });
@@ -806,8 +849,7 @@ export function CameraRig() {
           orbit.update();
         }
 
-        const fadeOutBlack = 1 - THREE.MathUtils.clamp((trans.elapsed - 0.25) / 0.25, 0, 1);
-        viewStore.setFadeOpacity(fadeOutBlack);
+        viewStore.setFadeOpacity(1 - THREE.MathUtils.clamp((trans.elapsed - 0.25) / 0.25, 0, 1));
 
         if (trans.elapsed >= 0.75) {
           ortho.position.copy(trans.to.pos);
