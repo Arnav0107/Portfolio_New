@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -435,6 +435,21 @@ export function SkillsBook({ position }: { position: [number, number, number] })
     }
   }, [activeSkillGroupIndex, isBookOpen]);
 
+  // Initialize wing fold angle once when opening so page turns never snap covers shut
+  useLayoutEffect(() => {
+    if (isBookOpen && leftCoverPivotRef.current && rightCoverPivotRef.current) {
+      leftCoverPivotRef.current.rotation.y = 1.15;
+      rightCoverPivotRef.current.rotation.y = -1.15;
+    }
+  }, [isBookOpen]);
+
+  // Initialize turning leaf angle before first frame of a turn
+  useLayoutEffect(() => {
+    if (turning && turningPivotRef.current) {
+      turningPivotRef.current.rotation.y = turning.dir === 1 ? 0 : -Math.PI;
+    }
+  }, [turning]);
+
   // Register focus quad mesh for focusOnQuad in CameraRig
   useEffect(() => {
     activeBookFocusQuad = focusQuadRef.current;
@@ -464,11 +479,20 @@ export function SkillsBook({ position }: { position: [number, number, number] })
     []
   );
 
-  // Turning page curved geometry (hinged along spine X = 0)
-  const turningGeom = useMemo(() => {
-    const g = new THREE.PlaneGeometry(PAGE_W, PAGE_H, 24, 6);
-    g.translate(PAGE_W / 2, 0, 0);
-    return g;
+  // Turning page curved geometries (front + un-mirrored back, hinged along spine X = 0)
+  const { turningFrontGeom, turningBackGeom } = useMemo(() => {
+    const front = new THREE.PlaneGeometry(PAGE_W, PAGE_H, 24, 6);
+    front.translate(PAGE_W / 2, 0, 0);
+
+    const back = new THREE.PlaneGeometry(PAGE_W, PAGE_H, 24, 6);
+    back.translate(PAGE_W / 2, 0, 0);
+    // Flip UVs horizontally so BackSide reads left-to-right when rotated -PI around Y
+    const uv = back.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setX(i, 1 - uv.getX(i));
+    }
+    uv.needsUpdate = true;
+    return { turningFrontGeom: front, turningBackGeom: back };
   }, []);
 
   useEffect(() => {
@@ -479,9 +503,19 @@ export function SkillsBook({ position }: { position: [number, number, number] })
       pageStackMat.dispose();
       spineTex.dispose();
       frontCoverTex.dispose();
-      turningGeom.dispose();
+      turningFrontGeom.dispose();
+      turningBackGeom.dispose();
     };
-  }, [spineMat, leatherMat, frontCoverMat, pageStackMat, spineTex, frontCoverTex, turningGeom]);
+  }, [
+    spineMat,
+    leatherMat,
+    frontCoverMat,
+    pageStackMat,
+    spineTex,
+    frontCoverTex,
+    turningFrontGeom,
+    turningBackGeom,
+  ]);
 
   // 2048px spread textures generated ONLY while book is open, disposed on close!
   const spreadTextures = useMemo(() => {
@@ -549,9 +583,10 @@ export function SkillsBook({ position }: { position: [number, number, number] })
     const leftPiv = leftCoverPivotRef.current;
     const rightPiv = rightCoverPivotRef.current;
     const turnPiv = turningPivotRef.current;
+    const k = Math.min(1, delta * 9);
 
-    if (root && leftPiv && rightPiv) {
-      // Closed on shelf vs slid out in focus:bookshelf vs open floating in focus:skillsBook
+    // Always animate book root position & tilt (even when closed and wing refs are unmounted!)
+    if (root) {
       const targetPos = isBookOpen
         ? new THREE.Vector3(0.02, 1.56, 0.88)
         : isShelfFocused
@@ -561,16 +596,15 @@ export function SkillsBook({ position }: { position: [number, number, number] })
       const targetRotY = isBookOpen ? 0.42 : isShelfFocused ? 0.24 : 0;
       const targetRotX = isBookOpen ? -0.14 : isShelfFocused ? -0.06 : 0;
 
-      const k = Math.min(1, delta * 9);
       root.position.lerp(targetPos, k);
       root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, targetRotY, k);
       root.rotation.x = THREE.MathUtils.lerp(root.rotation.x, targetRotX, k);
+    }
 
-      // Animate hard covers opening flat around spine
-      const openLeftAngle = isBookOpen ? -Math.PI * 0.48 : 0;
-      const openRightAngle = isBookOpen ? Math.PI * 0.48 : 0;
-      leftPiv.rotation.y = THREE.MathUtils.lerp(leftPiv.rotation.y, openLeftAngle, k);
-      rightPiv.rotation.y = THREE.MathUtils.lerp(rightPiv.rotation.y, openRightAngle, k);
+    // Open wings sit flat facing the camera with a slight natural 3.5 deg book V-curve
+    if (leftPiv && rightPiv) {
+      leftPiv.rotation.y = THREE.MathUtils.lerp(leftPiv.rotation.y, 0.06, k);
+      rightPiv.rotation.y = THREE.MathUtils.lerp(rightPiv.rotation.y, -0.06, k);
     }
 
     if (turning && turnPiv) {
@@ -580,10 +614,13 @@ export function SkillsBook({ position }: { position: [number, number, number] })
 
       const angle = turning.dir === 1 ? -Math.PI * ease : -Math.PI * (1 - ease);
       turnPiv.rotation.y = angle;
-      applyPageBend(turningGeom, Math.sin(ease * Math.PI) * 0.036);
+      const bend = Math.sin(ease * Math.PI) * 0.036;
+      applyPageBend(turningFrontGeom, bend);
+      applyPageBend(turningBackGeom, bend);
 
       if (t >= 1) {
-        applyPageBend(turningGeom, 0);
+        applyPageBend(turningFrontGeom, 0);
+        applyPageBend(turningBackGeom, 0);
         setSpread(turning.to);
         setTurning(null);
         notifyBookHud(turning.to, false);
@@ -728,8 +765,8 @@ export function SkillsBook({ position }: { position: [number, number, number] })
                   }
                 }}
               >
-                {/* Left cover & page-stack wing */}
-                <group ref={leftCoverPivotRef} position={[-0.01, 0, 0]}>
+                {/* Left cover & page-stack wing (unfolds flat open via useLayoutEffect + useFrame) */}
+                <group ref={leftCoverPivotRef} position={[-0.008, 0, 0]}>
                   <RoundedBox
                     args={[COVER_W, COVER_H, COVER_T]}
                     radius={0.004}
@@ -756,7 +793,7 @@ export function SkillsBook({ position }: { position: [number, number, number] })
                 </group>
 
                 {/* Right cover & page-stack wing */}
-                <group ref={rightCoverPivotRef} position={[0.01, 0, 0]}>
+                <group ref={rightCoverPivotRef} position={[0.008, 0, 0]}>
                   <RoundedBox
                     args={[COVER_W, COVER_H, COVER_T]}
                     radius={0.004}
@@ -784,15 +821,15 @@ export function SkillsBook({ position }: { position: [number, number, number] })
 
                 {/* Curved turning leaf with vertex bend around spine */}
                 {turning && turningFrontTex && turningBackTex && (
-                  <group ref={turningPivotRef} position={[0, 0, 0.01]}>
-                    <mesh geometry={turningGeom}>
+                  <group ref={turningPivotRef} position={[0, 0, 0.012]}>
+                    <mesh geometry={turningFrontGeom}>
                       <meshStandardMaterial
                         map={turningFrontTex}
                         roughness={0.82}
                         side={THREE.FrontSide}
                       />
                     </mesh>
-                    <mesh geometry={turningGeom} rotation={[0, 0, 0]}>
+                    <mesh geometry={turningBackGeom}>
                       <meshStandardMaterial
                         map={turningBackTex}
                         roughness={0.82}
