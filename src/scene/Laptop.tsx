@@ -4,12 +4,25 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
+import {
+  getScreenWorldPoseFromMesh,
+  useIsCompactViewport,
+  type ScreenWorldPose,
+} from '../view/screenFocus';
 import { viewStore, useViewStore } from '../view/viewStore';
 import { materials } from './materials';
 
 const LazyMacDesktop = lazy(() =>
   import('../os/MacDesktop').then((m) => ({ default: m.MacDesktop }))
 );
+
+let activeLaptopScreenMesh: THREE.Mesh | null = null;
+let activeLaptopLidPivot: THREE.Object3D | null = null;
+
+export function getLaptopScreenFocusPose(): ScreenWorldPose | null {
+  if (!activeLaptopScreenMesh) return null;
+  return getScreenWorldPoseFromMesh(activeLaptopScreenMesh, activeLaptopLidPivot, OPEN_ROT_X);
+}
 
 const KEY_ROWS = 4;
 const KEY_COLS = 12;
@@ -32,7 +45,18 @@ function easeInOutCubic(t: number): number {
 export function Laptop() {
   const keysRef = useRef<THREE.InstancedMesh>(null);
   const lidRef = useRef<THREE.Group>(null);
+  const screenMeshRef = useRef<THREE.Mesh>(null);
   const { mode, laptopOpen } = useViewStore();
+  const isCompact = useIsCompactViewport();
+
+  useEffect(() => {
+    activeLaptopScreenMesh = screenMeshRef.current;
+    activeLaptopLidPivot = lidRef.current;
+    return () => {
+      activeLaptopScreenMesh = null;
+      activeLaptopLidPivot = null;
+    };
+  }, []);
 
   const animRef = useRef({
     targetOpen: laptopOpen,
@@ -150,14 +174,12 @@ export function Laptop() {
   });
 
   const handleClick = () => {
-    if (mode === 'idle') {
+    if (mode === 'idle' || mode === 'seated') {
       if (FEATURES.seat) {
-        viewStore.enterSeated(true);
+        viewStore.enterLaptopFocus();
       } else {
         viewStore.toggleLaptopOpen();
       }
-    } else if (mode === 'seated') {
-      viewStore.toggleLaptopOpen();
     }
   };
 
@@ -165,7 +187,7 @@ export function Laptop() {
     <group position={[0.52, 0.932, -2.3]} rotation={[0, 0.22, 0]}>
       <Interactive
         hoverLabel={
-          mode === 'idle' ? 'Open MacBook' : laptopOpen ? 'Close MacBook' : 'Open MacBook'
+          mode === 'idle' || mode === 'seated' ? 'Focus MacBook' : undefined
         }
         hoverScale={1.02}
         disabled={mode !== 'idle' && mode !== 'seated'}
@@ -235,24 +257,26 @@ export function Laptop() {
             />
 
             {/* Dark screen plane */}
-            <mesh position={[0, 0.205, 0.004]} material={darkScreenMat}>
+            <mesh ref={screenMeshRef} position={[0, 0.205, 0.004]} material={darkScreenMat}>
               <planeGeometry args={[0.58, 0.362]} />
             </mesh>
 
-            {/* Lazy-loaded 1440x900 macOS desktop canvas mounted only when seated and lid open */}
-            {FEATURES.macOS && mode === 'seated' && laptopOpen && (
-              <Html
-                transform
-                position={[0, 0.205, 0.005]}
-                scale={0.58 / 36}
-                occlude={false}
-                zIndexRange={[10, 0]}
-              >
-                <Suspense fallback={null}>
-                  <LazyMacDesktop />
-                </Suspense>
-              </Html>
-            )}
+            {/* Lazy-loaded 1440x900 macOS desktop canvas mounted only when seated/focused (desktop) */}
+            {FEATURES.macOS &&
+              laptopOpen &&
+              (mode === 'seated' || (mode === 'focus:laptop' && !isCompact)) && (
+                <Html
+                  transform
+                  position={[0, 0.205, 0.005]}
+                  scale={0.58 / 36}
+                  occlude={false}
+                  zIndexRange={[10, 0]}
+                >
+                  <Suspense fallback={null}>
+                    <LazyMacDesktop />
+                  </Suspense>
+                </Html>
+              )}
 
             {/* Camera notch at top center */}
             <RoundedBox

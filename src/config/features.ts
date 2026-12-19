@@ -5,6 +5,7 @@ export const FEATURES = {
   music: true,
   shelfSkills: true,
   phoneProfile: true,
+  monitorFocus: true,
 } as const;
 
 export type FeatureFlags = typeof FEATURES;

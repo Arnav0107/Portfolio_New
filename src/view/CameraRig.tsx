@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getLaptopScreenFocusPose } from '../scene/Laptop';
 import { materials } from '../scene/materials';
+import { getMonitorScreenFocusPose } from '../scene/props/Monitor';
 import {
   POOL_ENABLED,
   POOL_TABLE_POS,
   TABLE_HEIGHT,
   UNITS_PER_METRE,
 } from '../scene/pool/constants';
+import { computeScreenFocusCameraPose } from './screenFocus';
 import { viewStore, useViewStore, type ViewMode } from './viewStore';
 
 interface OrthoPose {
@@ -54,6 +57,21 @@ type ActiveTransition =
       elapsed: number;
       to: OrthoPose;
       swapped: boolean;
+    }
+  | {
+      kind: 'perspFocus';
+      elapsed: number;
+      duration: number;
+      fromPos: THREE.Vector3;
+      fromQuat: THREE.Quaternion;
+      fromUp: THREE.Vector3;
+      fromFov: number;
+      fromNear: number;
+      toPos: THREE.Vector3;
+      toQuat: THREE.Quaternion;
+      toUp: THREE.Vector3;
+      toFov: number;
+      toNear: number;
     };
 
 const POOL_TARGET = new THREE.Vector3(
@@ -77,6 +95,11 @@ const PHONE_FOCUS_POS = new THREE.Vector3(4.6, 2.5, 1.5);
 const SEAT_EYE_HEIGHT_M = 0.75;
 const SEAT_BACK_NUDGE_M = 0.1;
 const SEAT_FOV = 47;
+const SEAT_NEAR = 0.05;
+const FOCUS_FOV = 40;
+const FOCUS_FILL_RATIO = 0.94;
+const FOCUS_NEAR = 0.02;
+const FOCUS_TWEEN_DURATION = 0.85;
 const MAX_DOWNWARD_PITCH_DEG = 15;
 
 function findSeatAndScreenMeshes(scene: THREE.Scene): {
@@ -298,14 +321,45 @@ export function CameraRig() {
     }
   }, [camera, size.height, size.width]);
 
-  // Keep PerspectiveCamera aspect synced on resize
+  // Keep PerspectiveCamera aspect synced on resize, and recompute screen focus distance d
   useEffect(() => {
     const p = perspCamRef.current;
-    if (p) {
-      p.aspect = size.width / Math.max(1, size.height);
-      p.updateProjectionMatrix();
+    if (!p) return;
+    const aspect = size.width / Math.max(1, size.height);
+    p.aspect = aspect;
+
+    if (mode === 'focus:laptop' || mode === 'focus:monitor') {
+      const screenPose =
+        mode === 'focus:laptop' ? getLaptopScreenFocusPose() : getMonitorScreenFocusPose();
+      if (screenPose) {
+        const focusPose = computeScreenFocusCameraPose(
+          screenPose,
+          aspect,
+          FOCUS_FOV,
+          FOCUS_FILL_RATIO
+        );
+        const trans = transitionRef.current;
+        if (trans && trans.kind === 'perspFocus') {
+          trans.toPos.copy(focusPose.position);
+          trans.toQuat.copy(focusPose.quaternion);
+          trans.toUp.copy(focusPose.up);
+          trans.toFov = focusPose.fov;
+        } else if (!trans && camera === p) {
+          p.near = FOCUS_NEAR;
+          p.far = 60;
+          p.fov = focusPose.fov;
+          p.up.copy(focusPose.up);
+          p.position.copy(focusPose.position);
+          p.quaternion.copy(focusPose.quaternion);
+          p.updateProjectionMatrix();
+          p.updateMatrixWorld(true);
+          return;
+        }
+      }
     }
-  }, [size.height, size.width]);
+
+    p.updateProjectionMatrix();
+  }, [camera, mode, size.height, size.width]);
 
   // Escape exits active mode; dev-only 'V' toggles seat camera eye/target gizmo
   useEffect(() => {
@@ -373,6 +427,52 @@ export function CameraRig() {
     }
 
     if (mode === 'seated') {
+      // Returning from screen focus back to seated overview (keep lid open, tween persp camera)
+      if (prevMode === 'focus:laptop' || prevMode === 'focus:monitor') {
+        const seatPose = seatPoseRef.current ?? computeSeatPoseFromWorld(scene);
+        seatPoseRef.current = seatPose;
+
+        const scratch = new THREE.PerspectiveCamera(
+          SEAT_FOV,
+          size.width / Math.max(1, size.height),
+          SEAT_NEAR,
+          60
+        );
+        scratch.up.set(0, 1, 0);
+        scratch.position.copy(seatPose.eye);
+        scratch.lookAt(seatPose.target);
+
+        if (reducedMotion) {
+          persp.near = SEAT_NEAR;
+          persp.far = 60;
+          persp.fov = SEAT_FOV;
+          persp.up.set(0, 1, 0);
+          persp.position.copy(seatPose.eye);
+          persp.quaternion.copy(scratch.quaternion);
+          persp.updateProjectionMatrix();
+          persp.updateMatrixWorld(true);
+          set({ camera: persp });
+        } else {
+          viewStore.setTransitioning(true);
+          transitionRef.current = {
+            kind: 'perspFocus',
+            elapsed: 0,
+            duration: 0.8,
+            fromPos: persp.position.clone(),
+            fromQuat: persp.quaternion.clone(),
+            fromUp: persp.up.clone(),
+            fromFov: persp.fov,
+            fromNear: persp.near,
+            toPos: seatPose.eye.clone(),
+            toQuat: scratch.quaternion.clone(),
+            toUp: new THREE.Vector3(0, 1, 0),
+            toFov: SEAT_FOV,
+            toNear: SEAT_NEAR,
+          };
+        }
+        return;
+      }
+
       const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
       savedPoseRef.current = {
         pos: ortho.position.clone(),
@@ -400,6 +500,7 @@ export function CameraRig() {
         viewStore.setFadeOpacity(0);
         viewStore.setTransitioning(false);
         viewStore.consumeAutoOpenLaptop();
+        viewStore.consumePendingFocus();
       } else {
         viewStore.setTransitioning(true);
         transitionRef.current = {
@@ -414,6 +515,63 @@ export function CameraRig() {
           approachTarget: initialPose.target.clone(),
           approachZoom: Math.min(size.width / 5.2, size.height / 4.4),
           swapped: false,
+        };
+      }
+      return;
+    }
+
+    if (mode === 'focus:laptop' || mode === 'focus:monitor') {
+      const screenPose =
+        mode === 'focus:laptop' ? getLaptopScreenFocusPose() : getMonitorScreenFocusPose();
+      if (!screenPose) return;
+
+      const aspect = size.width / Math.max(1, size.height);
+      const focusPose = computeScreenFocusCameraPose(
+        screenPose,
+        aspect,
+        FOCUS_FOV,
+        FOCUS_FILL_RATIO
+      );
+
+      if (import.meta.env.DEV) {
+        console.info('[ScreenFocus]', {
+          mode,
+          distance: Number(focusPose.distance.toFixed(4)),
+          fov: focusPose.fov,
+          aspect: Number(aspect.toFixed(3)),
+          screenW: screenPose.width,
+          screenH: screenPose.height,
+        });
+      }
+
+      if (reducedMotion) {
+        persp.near = FOCUS_NEAR;
+        persp.far = 60;
+        persp.fov = focusPose.fov;
+        persp.aspect = aspect;
+        set({ camera: persp });
+        persp.up.copy(focusPose.up);
+        persp.position.copy(focusPose.position);
+        persp.quaternion.copy(focusPose.quaternion);
+        persp.updateProjectionMatrix();
+        persp.updateMatrixWorld(true);
+      } else {
+        set({ camera: persp });
+        viewStore.setTransitioning(true);
+        transitionRef.current = {
+          kind: 'perspFocus',
+          elapsed: 0,
+          duration: FOCUS_TWEEN_DURATION,
+          fromPos: persp.position.clone(),
+          fromQuat: persp.quaternion.clone(),
+          fromUp: persp.up.clone(),
+          fromFov: persp.fov,
+          fromNear: persp.near,
+          toPos: focusPose.position,
+          toQuat: focusPose.quaternion,
+          toUp: focusPose.up,
+          toFov: focusPose.fov,
+          toNear: FOCUS_NEAR,
         };
       }
       return;
@@ -593,7 +751,34 @@ export function CameraRig() {
           transitionRef.current = null;
           viewStore.setTransitioning(false);
           viewStore.consumeAutoOpenLaptop();
+          viewStore.consumePendingFocus();
         }
+      }
+      return;
+    }
+
+    if (trans.kind === 'perspFocus') {
+      const t = Math.min(1, trans.elapsed / trans.duration);
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+      persp.position.copy(trans.fromPos).lerp(trans.toPos, ease);
+      persp.quaternion.copy(trans.fromQuat).slerp(trans.toQuat, ease);
+      persp.up.copy(trans.fromUp).lerp(trans.toUp, ease).normalize();
+      persp.fov = THREE.MathUtils.lerp(trans.fromFov, trans.toFov, ease);
+      persp.near = THREE.MathUtils.lerp(trans.fromNear, trans.toNear, ease);
+      persp.updateProjectionMatrix();
+      persp.updateMatrixWorld(true);
+
+      if (t >= 1) {
+        persp.position.copy(trans.toPos);
+        persp.quaternion.copy(trans.toQuat);
+        persp.up.copy(trans.toUp);
+        persp.fov = trans.toFov;
+        persp.near = trans.toNear;
+        persp.updateProjectionMatrix();
+        persp.updateMatrixWorld(true);
+        transitionRef.current = null;
+        viewStore.setTransitioning(false);
       }
       return;
     }

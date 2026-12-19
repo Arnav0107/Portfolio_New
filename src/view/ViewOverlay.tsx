@@ -1,9 +1,16 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { FEATURES } from '../config/features';
+import { useIsCompactViewport } from './screenFocus';
 import { viewStore, useViewStore } from './viewStore';
 
 const LazySkillsPanel = lazy(() =>
   import('../components/SkillsPanel').then((m) => ({ default: m.SkillsPanel }))
+);
+const LazyMacDesktop = lazy(() =>
+  import('../os/MacDesktop').then((m) => ({ default: m.MacDesktop }))
+);
+const LazyGitHubView = lazy(() =>
+  import('../github/GitHubView').then((m) => ({ default: m.GitHubView }))
 );
 
 const GLASS_STYLE: React.CSSProperties = {
@@ -29,6 +36,28 @@ const BUTTON_STYLE: React.CSSProperties = {
 
 export function ViewOverlay() {
   const { mode, fadeOpacity, hoverLabel, laptopOpen } = useViewStore();
+  const isCompact = useIsCompactViewport();
+  const [viewport, setViewport] = useState(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    h: typeof window !== 'undefined' ? window.innerHeight : 768,
+  }));
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const isAnyFocusMode =
+    mode === 'focus:bookshelf' ||
+    mode === 'focus:phone' ||
+    mode === 'focus:laptop' ||
+    mode === 'focus:monitor';
+
+  const compactOsScale = Math.min((viewport.w - 16) / 1440, (viewport.h - 72) / 900);
+  const compactGhScale = Math.min((viewport.w - 16) / 1120, (viewport.h - 72) / 620);
 
   return (
     <>
@@ -105,7 +134,7 @@ export function ViewOverlay() {
       )}
 
       {/* Generic focus mode exit bar */}
-      {(mode === 'focus:bookshelf' || mode === 'focus:phone') && (
+      {isAnyFocusMode && (
         <div
           style={{
             position: 'fixed',
@@ -116,7 +145,7 @@ export function ViewOverlay() {
             gap: '8px',
             padding: '8px 10px',
             borderRadius: '12px',
-            zIndex: 25,
+            zIndex: 60,
             fontFamily: 'system-ui, -apple-system, sans-serif',
             ...GLASS_STYLE,
           }}
@@ -128,6 +157,75 @@ export function ViewOverlay() {
           >
             Back (Esc)
           </button>
+        </div>
+      )}
+
+      {/* Small/portrait viewport full-screen fallback for focused MacBook or GitHub monitor */}
+      {isCompact && mode === 'focus:laptop' && FEATURES.macOS && laptopOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            width: '100dvw',
+            height: '100dvh',
+            background: '#0f0d0c',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingTop: '48px',
+            boxSizing: 'border-box',
+            zIndex: 45,
+          }}
+        >
+          <div
+            style={{
+              width: 1440,
+              height: 900,
+              transform: `scale(${compactOsScale})`,
+              transformOrigin: 'center center',
+              borderRadius: '14px',
+              overflow: 'hidden',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.7)',
+            }}
+          >
+            <Suspense fallback={null}>
+              <LazyMacDesktop />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
+      {isCompact && mode === 'focus:monitor' && FEATURES.github && FEATURES.monitorFocus && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            width: '100dvw',
+            height: '100dvh',
+            background: '#0d1117',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            paddingTop: '48px',
+            boxSizing: 'border-box',
+            zIndex: 45,
+          }}
+        >
+          <div
+            style={{
+              width: 1120,
+              height: 620,
+              transform: `scale(${compactGhScale})`,
+              transformOrigin: 'center center',
+              borderRadius: '12px',
+              overflow: 'hidden',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.7)',
+            }}
+          >
+            <Suspense fallback={null}>
+              <LazyGitHubView />
+            </Suspense>
+          </div>
         </div>
       )}
 

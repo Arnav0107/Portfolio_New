@@ -2,7 +2,14 @@ import { useSyncExternalStore } from 'react';
 import { FEATURES } from '../config/features';
 import { poolEngine } from '../pool/engine';
 
-export type ViewMode = 'idle' | 'pool' | 'seated' | 'focus:bookshelf' | 'focus:phone';
+export type ViewMode =
+  | 'idle'
+  | 'pool'
+  | 'seated'
+  | 'focus:bookshelf'
+  | 'focus:phone'
+  | 'focus:laptop'
+  | 'focus:monitor';
 
 export interface ViewSnapshot {
   mode: ViewMode;
@@ -11,6 +18,7 @@ export interface ViewSnapshot {
   hoverLabel: string | null;
   laptopOpen: boolean;
   seatAutoOpenLaptop: boolean;
+  pendingFocusAfterSeat: 'laptop' | 'monitor' | null;
   // Pool fields migrated cleanly into viewStore
   tableHovered: boolean;
   pocketed: number[];
@@ -26,6 +34,7 @@ let state: ViewSnapshot = {
   hoverLabel: null,
   laptopOpen: false,
   seatAutoOpenLaptop: false,
+  pendingFocusAfterSeat: null,
   tableHovered: false,
   pocketed: [],
   ballsMoving: false,
@@ -76,6 +85,61 @@ export const viewStore = {
       hoverLabel: null,
       tableHovered: false,
       seatAutoOpenLaptop: autoOpenLaptop,
+      pendingFocusAfterSeat: null,
+    };
+    emit();
+  },
+
+  enterLaptopFocus(): void {
+    if (!FEATURES.seat || state.transitioning) return;
+    if (state.mode === 'focus:laptop') return;
+    if (state.mode === 'seated' || state.mode === 'focus:monitor') {
+      state = {
+        ...state,
+        mode: 'focus:laptop',
+        laptopOpen: true,
+        seatAutoOpenLaptop: false,
+        pendingFocusAfterSeat: null,
+        hoverLabel: null,
+        tableHovered: false,
+      };
+      emit();
+      return;
+    }
+    // From idle: sit down first, then immediately flow into focus:laptop with lid opening.
+    state = {
+      ...state,
+      mode: 'seated',
+      hoverLabel: null,
+      tableHovered: false,
+      seatAutoOpenLaptop: true,
+      pendingFocusAfterSeat: 'laptop',
+    };
+    emit();
+  },
+
+  enterMonitorFocus(): void {
+    if (!FEATURES.seat || !FEATURES.monitorFocus || state.transitioning) return;
+    if (state.mode === 'focus:monitor') return;
+    if (state.mode === 'seated' || state.mode === 'focus:laptop') {
+      state = {
+        ...state,
+        mode: 'focus:monitor',
+        pendingFocusAfterSeat: null,
+        hoverLabel: null,
+        tableHovered: false,
+      };
+      emit();
+      return;
+    }
+    // From idle: sit down first, then flow into focus:monitor.
+    state = {
+      ...state,
+      mode: 'seated',
+      hoverLabel: null,
+      tableHovered: false,
+      seatAutoOpenLaptop: false,
+      pendingFocusAfterSeat: 'monitor',
     };
     emit();
   },
@@ -88,12 +152,39 @@ export const viewStore = {
       mode: nextMode,
       hoverLabel: null,
       tableHovered: false,
+      pendingFocusAfterSeat: null,
+    };
+    emit();
+  },
+
+  consumePendingFocus(): void {
+    const next = state.pendingFocusAfterSeat;
+    if (!next) return;
+    state = {
+      ...state,
+      mode: next === 'laptop' ? 'focus:laptop' : 'focus:monitor',
+      laptopOpen: next === 'laptop' ? true : state.laptopOpen,
+      seatAutoOpenLaptop: false,
+      pendingFocusAfterSeat: null,
+      hoverLabel: null,
     };
     emit();
   },
 
   exitMode(): void {
     if (state.mode === 'idle' || state.transitioning) return;
+    // Esc/Back from laptop or monitor focus returns to seated overview (lid stays open).
+    if (state.mode === 'focus:laptop' || state.mode === 'focus:monitor') {
+      state = {
+        ...state,
+        mode: 'seated',
+        hoverLabel: null,
+        tableHovered: false,
+        pendingFocusAfterSeat: null,
+      };
+      emit();
+      return;
+    }
     state = {
       ...state,
       mode: 'idle',
@@ -101,6 +192,7 @@ export const viewStore = {
       tableHovered: false,
       laptopOpen: false,
       seatAutoOpenLaptop: false,
+      pendingFocusAfterSeat: null,
     };
     emit();
   },

@@ -42,6 +42,7 @@ export function WindowFrame({
   onResize,
   children,
 }: WindowFrameProps) {
+  const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     kind: 'move' | 'resize';
     startClientX: number;
@@ -50,27 +51,39 @@ export function WindowFrame({
     origY: number;
     origW: number;
     origH: number;
+    scaleX: number;
+    scaleY: number;
   } | null>(null);
+
+  const measureDesktopScale = () => {
+    const desktop = frameRef.current?.closest('[data-mac-desktop]') as HTMLElement | null;
+    if (!desktop) return { scaleX: 1, scaleY: 1 };
+    const rect = desktop.getBoundingClientRect();
+    return {
+      scaleX: rect.width > 10 ? rect.width / screenWidth : 1,
+      scaleY: rect.height > 10 ? rect.height / screenHeight : 1,
+    };
+  };
 
   useEffect(() => {
     const onPointerMove = (e: PointerEvent) => {
       const d = dragRef.current;
       if (!d) return;
 
-      // Map delta robustly even under CSS 3D transforms using screen scaling approximation
-      const dx = e.clientX - d.startClientX;
-      const dy = e.clientY - d.startClientY;
+      // Normalize viewport pointer delta into 1440x900 virtual canvas coordinates.
+      const dx = (e.clientX - d.startClientX) / d.scaleX;
+      const dy = (e.clientY - d.startClientY) / d.scaleY;
 
       if (d.kind === 'move') {
         const nextX = Math.max(8, Math.min(screenWidth - win.width - 8, d.origX + dx));
         const nextY = Math.max(
           menuBarHeight + 6,
-          Math.min(screenHeight - 96, d.origY + dy)
+          Math.min(screenHeight - 116, d.origY + dy)
         );
         onMove(win.id, nextX, nextY);
       } else {
         const maxW = screenWidth - d.origX - 10;
-        const maxH = screenHeight - d.origY - 88;
+        const maxH = screenHeight - d.origY - 112;
         const nextW = Math.max(MIN_W, Math.min(maxW, d.origW + dx));
         const nextH = Math.max(MIN_H, Math.min(maxH, d.origH + dy));
         onResize(win.id, nextW, nextH);
@@ -94,10 +107,11 @@ export function WindowFrame({
   const left = win.maximized ? 16 : win.x;
   const top = win.maximized ? menuBarHeight + 10 : win.y;
   const width = win.maximized ? screenWidth - 32 : win.width;
-  const height = win.maximized ? screenHeight - menuBarHeight - 104 : win.height;
+  const height = win.maximized ? screenHeight - menuBarHeight - 124 : win.height;
 
   return (
     <div
+      ref={frameRef}
       onPointerDown={() => onFocus(win.id)}
       style={{
         position: 'absolute',
@@ -116,6 +130,7 @@ export function WindowFrame({
         border: '1px solid rgba(255, 224, 184, 0.18)',
         boxShadow: '0 22px 54px rgba(0, 0, 0, 0.55)',
         color: '#F5EFE6',
+        fontSize: '15px',
         fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, sans-serif',
         animation: 'macWinOpen 0.18s cubic-bezier(0.22, 1, 0.36, 1)',
       }}
@@ -126,6 +141,7 @@ export function WindowFrame({
           if (win.maximized) return;
           e.stopPropagation();
           onFocus(win.id);
+          const { scaleX, scaleY } = measureDesktopScale();
           dragRef.current = {
             kind: 'move',
             startClientX: e.clientX,
@@ -134,11 +150,13 @@ export function WindowFrame({
             origY: win.y,
             origW: win.width,
             origH: win.height,
+            scaleX,
+            scaleY,
           };
         }}
         style={{
-          height: '40px',
-          padding: '0 14px',
+          height: '46px',
+          padding: '0 16px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -159,8 +177,8 @@ export function WindowFrame({
             aria-label="Close window"
             onClick={() => onClose(win.id)}
             style={{
-              width: '13px',
-              height: '13px',
+              width: '15px',
+              height: '15px',
               borderRadius: '50%',
               border: 'none',
               background: '#FF5F57',
@@ -173,8 +191,8 @@ export function WindowFrame({
             aria-label="Minimize window"
             onClick={() => onMinimize(win.id)}
             style={{
-              width: '13px',
-              height: '13px',
+              width: '15px',
+              height: '15px',
               borderRadius: '50%',
               border: 'none',
               background: '#FEBC2E',
@@ -187,8 +205,8 @@ export function WindowFrame({
             aria-label="Zoom window"
             onClick={() => onToggleMaximize(win.id)}
             style={{
-              width: '13px',
-              height: '13px',
+              width: '15px',
+              height: '15px',
               borderRadius: '50%',
               border: 'none',
               background: '#28C840',
@@ -198,8 +216,8 @@ export function WindowFrame({
           />
         </div>
 
-        <div style={{ fontSize: '13px', fontWeight: 600, color: '#EAE2D5' }}>{win.title}</div>
-        <div style={{ width: '54px' }} />
+        <div style={{ fontSize: '15px', fontWeight: 600, color: '#EAE2D5' }}>{win.title}</div>
+        <div style={{ width: '58px' }} />
       </div>
 
       {/* Window content */}
@@ -211,6 +229,7 @@ export function WindowFrame({
           onPointerDown={(e) => {
             e.stopPropagation();
             onFocus(win.id);
+            const { scaleX, scaleY } = measureDesktopScale();
             dragRef.current = {
               kind: 'resize',
               startClientX: e.clientX,
@@ -219,6 +238,8 @@ export function WindowFrame({
               origY: win.y,
               origW: win.width,
               origH: win.height,
+              scaleX,
+              scaleY,
             };
           }}
           title="Resize"
@@ -226,8 +247,8 @@ export function WindowFrame({
             position: 'absolute',
             right: 0,
             bottom: 0,
-            width: '18px',
-            height: '18px',
+            width: '20px',
+            height: '20px',
             cursor: 'nwse-resize',
           }}
         />

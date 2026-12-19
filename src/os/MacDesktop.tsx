@@ -13,7 +13,7 @@ import { WindowFrame, type MacWindowState } from './WindowManager';
 
 const SCREEN_W = 1440;
 const SCREEN_H = 900;
-const MENU_H = 34;
+const MENU_H = 42;
 
 const LazyMusicApp = lazy(() =>
   import('../apps/music/MusicApp').then((m) => ({ default: m.MusicApp }))
@@ -53,10 +53,10 @@ export function MacDesktop() {
       frame: {
         id: 'finder-projects',
         title: 'Finder — Projects',
-        x: 130,
-        y: 84,
-        width: 820,
-        height: 540,
+        x: 240,
+        y: 108,
+        width: 960,
+        height: 600,
         zIndex: 11,
         minimized: false,
         maximized: false,
@@ -83,7 +83,7 @@ export function MacDesktop() {
   }, []);
 
   const openOrFocusWindow = useCallback(
-    (id: string, title: string, payload: WindowPayload, size = { w: 820, h: 540 }) => {
+    (id: string, title: string, payload: WindowPayload, size = { w: 960, h: 600 }) => {
       setWindows((prev) => {
         const existing = prev.find((w) => w.frame.id === id);
         const nextZ = topZ + 1;
@@ -95,15 +95,17 @@ export function MacDesktop() {
               : w
           );
         }
-        const offset = (prev.length % 5) * 34;
+        const offset = ((prev.length % 5) - 1) * 28;
+        const centeredX = Math.round((SCREEN_W - size.w) / 2) + offset;
+        const centeredY = Math.round((SCREEN_H - size.h - 70) / 2) + Math.round(offset * 0.7);
         return [
           ...prev,
           {
             frame: {
               id,
               title,
-              x: Math.min(SCREEN_W - size.w - 24, 150 + offset),
-              y: Math.min(SCREEN_H - size.h - 96, 86 + offset),
+              x: Math.max(16, Math.min(SCREEN_W - size.w - 24, centeredX)),
+              y: Math.max(MENU_H + 10, Math.min(SCREEN_H - size.h - 112, centeredY)),
               width: size.w,
               height: size.h,
               zIndex: nextZ,
@@ -140,12 +142,14 @@ export function MacDesktop() {
 
   return (
     <div
+      data-mac-desktop="true"
       onPointerDown={() => setSelectedIcon(null)}
       style={{
         width: `${SCREEN_W}px`,
         height: `${SCREEN_H}px`,
         position: 'relative',
         overflow: 'hidden',
+        fontSize: '15px',
         background:
           'radial-gradient(circle at 22% 24%, #44332A 0%, #27211E 48%, #151417 100%)',
         userSelect: 'none',
@@ -202,9 +206,9 @@ export function MacDesktop() {
                 });
               }}
               style={{
-                width: '94px',
-                padding: '8px 6px',
-                borderRadius: '10px',
+                width: '108px',
+                padding: '10px 8px',
+                borderRadius: '12px',
                 border: selected
                   ? '1px solid rgba(255, 184, 107, 0.55)'
                   : '1px solid transparent',
@@ -213,15 +217,15 @@ export function MacDesktop() {
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: '6px',
+                gap: '7px',
                 cursor: 'pointer',
                 fontFamily: 'system-ui, -apple-system, sans-serif',
               }}
             >
-              <span style={{ fontSize: '38px', lineHeight: 1 }}>{icon.glyph}</span>
+              <span style={{ fontSize: '44px', lineHeight: 1 }}>{icon.glyph}</span>
               <span
                 style={{
-                  fontSize: '12px',
+                  fontSize: '14px',
                   fontWeight: 600,
                   textShadow: '0 1px 3px rgba(0,0,0,0.8)',
                 }}

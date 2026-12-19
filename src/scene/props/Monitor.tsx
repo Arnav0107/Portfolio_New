@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { Html, RoundedBox } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -6,12 +6,24 @@ import { Interactive } from '../../components/Interactive';
 import { FEATURES } from '../../config/features';
 import fallbackData from '../../data/githubFallback.json';
 import { palette } from '../../theme/palette';
+import {
+  getScreenWorldPoseFromMesh,
+  useIsCompactViewport,
+  type ScreenWorldPose,
+} from '../../view/screenFocus';
 import { viewStore, useViewStore } from '../../view/viewStore';
 import { materials } from '../materials';
 
 const LazyGitHubView = lazy(() =>
   import('../../github/GitHubView').then((m) => ({ default: m.GitHubView }))
 );
+
+let activeMonitorScreenMesh: THREE.Mesh | null = null;
+
+export function getMonitorScreenFocusPose(): ScreenWorldPose | null {
+  if (!activeMonitorScreenMesh) return null;
+  return getScreenWorldPoseFromMesh(activeMonitorScreenMesh);
+}
 
 const HEAT_COLORS = ['#161b22', '#0e4429', '#006d32', '#26a641', '#39d353'];
 
@@ -127,8 +139,17 @@ interface MonitorProps {
 
 export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
   const { mode } = useViewStore();
+  const isCompact = useIsCompactViewport();
+  const screenMeshRef = useRef<THREE.Mesh>(null);
   const gl = useThree((state) => state.gl);
   const maxAnisotropy = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
+
+  useEffect(() => {
+    activeMonitorScreenMesh = screenMeshRef.current;
+    return () => {
+      activeMonitorScreenMesh = null;
+    };
+  }, []);
   const screenTexture = useMemo(() => createGitHubTexture(maxAnisotropy), [maxAnisotropy]);
   const screenMaterial = useMemo(
     () =>
@@ -153,11 +174,21 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
   return (
     <group position={position} rotation={rotation}>
       <Interactive
-        disabled={mode === 'seated'}
-        hoverLabel={FEATURES.seat ? 'View GitHub monitor' : undefined}
+        disabled={mode !== 'idle' && mode !== 'seated'}
+        hoverLabel={
+          FEATURES.seat
+            ? FEATURES.monitorFocus
+              ? 'Focus GitHub monitor'
+              : 'View GitHub monitor'
+            : undefined
+        }
         onClick={() => {
           if (FEATURES.seat) {
-            viewStore.enterSeated(false);
+            if (FEATURES.monitorFocus) {
+              viewStore.enterMonitorFocus();
+            } else {
+              viewStore.enterSeated(false);
+            }
           } else {
             console.log('about');
           }
@@ -230,24 +261,25 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
             castShadow
           />
 
-          {/* Emissive GitHub screen (static CanvasTexture outside seat mode; live scrollable HTML when seated) */}
-          <mesh position={[0, 0.41, 0.002]} material={screenMaterial}>
+          {/* Emissive GitHub screen (static CanvasTexture outside seat/focus; live scrollable HTML when seated/focused) */}
+          <mesh ref={screenMeshRef} position={[0, 0.41, 0.002]} material={screenMaterial}>
             <planeGeometry args={[0.85, 0.47]} />
           </mesh>
 
-          {FEATURES.github && mode === 'seated' && (
-            <Html
-              transform
-              position={[0, 0.41, 0.004]}
-              scale={0.85 / 28}
-              occlude={false}
-              zIndexRange={[10, 0]}
-            >
-              <Suspense fallback={null}>
-                <LazyGitHubView />
-              </Suspense>
-            </Html>
-          )}
+          {FEATURES.github &&
+            (mode === 'seated' || (mode === 'focus:monitor' && !isCompact)) && (
+              <Html
+                transform
+                position={[0, 0.41, 0.004]}
+                scale={0.85 / 28}
+                occlude={false}
+                zIndexRange={[10, 0]}
+              >
+                <Suspense fallback={null}>
+                  <LazyGitHubView />
+                </Suspense>
+              </Html>
+            )}
         </group>
       </Interactive>
 

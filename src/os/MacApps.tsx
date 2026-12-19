@@ -33,19 +33,19 @@ export function FinderApp({
       {/* Finder Sidebar */}
       <div
         style={{
-          width: '186px',
-          padding: '14px 10px',
+          width: '205px',
+          padding: '16px 12px',
           background: 'rgba(18, 16, 14, 0.55)',
           borderRight: '1px solid rgba(255, 224, 184, 0.1)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '4px',
+          gap: '5px',
           flexShrink: 0,
         }}
       >
         <div
           style={{
-            fontSize: '11px',
+            fontSize: '12px',
             fontWeight: 700,
             color: '#A99C8E',
             padding: '4px 10px 8px',
@@ -66,12 +66,12 @@ export function FinderApp({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
-                padding: '8px 10px',
-                borderRadius: '8px',
+                padding: '9px 12px',
+                borderRadius: '9px',
                 border: 'none',
                 background: active ? 'rgba(255, 184, 107, 0.2)' : 'transparent',
                 color: active ? '#FFD9A0' : '#E5DDD0',
-                fontSize: '13px',
+                fontSize: '15px',
                 fontWeight: active ? 600 : 500,
                 cursor: 'pointer',
                 textAlign: 'left',
@@ -85,15 +85,15 @@ export function FinderApp({
       </div>
 
       {/* Main Content Area */}
-      <div style={{ flex: 1, padding: '18px 20px', overflow: 'auto' }}>
+      <div style={{ flex: 1, padding: '20px 24px', overflow: 'auto', fontSize: '14.5px' }}>
         {section === 'projects' && (
           <div>
-            <h2 style={{ margin: '0 0 14px', fontSize: '17px', fontWeight: 700 }}>Projects</h2>
+            <h2 style={{ margin: '0 0 16px', fontSize: '20px', fontWeight: 700 }}>Projects</h2>
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
-                gap: '14px',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                gap: '16px',
               }}
             >
               {PROJECTS.map((proj) => (
@@ -103,7 +103,7 @@ export function FinderApp({
                   onClick={() => onOpenProjectDetail(proj)}
                   style={{
                     textAlign: 'left',
-                    padding: '12px',
+                    padding: '14px',
                     borderRadius: '12px',
                     background: 'rgba(255, 240, 220, 0.06)',
                     border: '1px solid rgba(255, 224, 184, 0.14)',
@@ -116,25 +116,25 @@ export function FinderApp({
                     alt={proj.title}
                     style={{
                       width: '100%',
-                      height: '110px',
+                      height: '122px',
                       objectFit: 'cover',
                       borderRadius: '8px',
                       marginBottom: '10px',
                     }}
                   />
-                  <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>
+                  <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '5px' }}>
                     {proj.title}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#C8BCAE', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '14px', color: '#C8BCAE', marginBottom: '10px', lineHeight: 1.4 }}>
                     {proj.oneLiner}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                     {proj.stack.map((tech) => (
                       <span
                         key={tech}
                         style={{
-                          fontSize: '11px',
-                          padding: '2px 7px',
+                          fontSize: '12.5px',
+                          padding: '3px 8px',
                           borderRadius: '6px',
                           background: 'rgba(255, 184, 107, 0.14)',
                           color: '#FFD9A0',
@@ -152,12 +152,12 @@ export function FinderApp({
 
         {section === 'certificates' && (
           <div>
-            <h2 style={{ margin: '0 0 14px', fontSize: '17px', fontWeight: 700 }}>Certificates</h2>
+            <h2 style={{ margin: '0 0 16px', fontSize: '20px', fontWeight: 700 }}>Certificates</h2>
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
-                gap: '14px',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))',
+                gap: '16px',
               }}
             >
               {CERTIFICATES.map((cert) => (
@@ -167,7 +167,7 @@ export function FinderApp({
                   onClick={() => onOpenCertificatePreview(cert)}
                   style={{
                     textAlign: 'left',
-                    padding: '12px',
+                    padding: '14px',
                     borderRadius: '12px',
                     background: 'rgba(255, 240, 220, 0.06)',
                     border: '1px solid rgba(255, 224, 184, 0.14)',
@@ -180,16 +180,16 @@ export function FinderApp({
                     alt={cert.title}
                     style={{
                       width: '100%',
-                      height: '105px',
+                      height: '116px',
                       objectFit: 'cover',
                       borderRadius: '8px',
                       marginBottom: '10px',
                     }}
                   />
-                  <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '4px' }}>
+                  <div style={{ fontSize: '16px', fontWeight: 700, marginBottom: '5px' }}>
                     {cert.title}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#C8BCAE' }}>
+                  <div style={{ fontSize: '14px', color: '#C8BCAE' }}>
                     {cert.issuer} • {cert.date}
                   </div>
                 </button>

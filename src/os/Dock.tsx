@@ -49,15 +49,15 @@ export function Dock({
     <div
       style={{
         position: 'absolute',
-        bottom: '14px',
+        bottom: '16px',
         left: '50%',
         transform: 'translateX(-50%)',
         display: 'flex',
         alignItems: 'flex-end',
-        gap: '12px',
-        padding: '10px 16px',
-        borderRadius: '22px',
-        background: 'rgba(28, 24, 21, 0.72)',
+        gap: '15px',
+        padding: '12px 20px',
+        borderRadius: '26px',
+        background: 'rgba(28, 24, 21, 0.76)',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
         border: '1px solid rgba(255, 224, 184, 0.16)',
@@ -67,8 +67,8 @@ export function Dock({
     >
       {DOCK_ITEMS.map((item, idx) => {
         const dist = hoveredIdx === null ? 99 : Math.abs(hoveredIdx - idx);
-        const scale = dist === 0 ? 1.32 : dist === 1 ? 1.14 : 1;
-        const lift = dist === 0 ? -10 : dist === 1 ? -4 : 0;
+        const scale = dist === 0 ? 1.3 : dist === 1 ? 1.14 : 1;
+        const lift = dist === 0 ? -12 : dist === 1 ? -5 : 0;
         const isOpen = openWindowIds.some((w) => w.startsWith(item.id));
 
         return (
@@ -81,15 +81,15 @@ export function Dock({
             onClick={() => handleClick(item)}
             style={{
               position: 'relative',
-              width: '54px',
-              height: '54px',
-              borderRadius: '14px',
+              width: '68px',
+              height: '68px',
+              borderRadius: '18px',
               border: '1px solid rgba(255, 255, 255, 0.18)',
               background: item.bg,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '26px',
+              fontSize: '32px',
               cursor: 'pointer',
               transform: `translateY(${lift}px) scale(${scale})`,
               transition: 'transform 0.16s cubic-bezier(0.22, 1, 0.36, 1)',
@@ -100,9 +100,9 @@ export function Dock({
               <span
                 style={{
                   position: 'absolute',
-                  bottom: '-7px',
-                  width: '5px',
-                  height: '5px',
+                  bottom: '-8px',
+                  width: '6px',
+                  height: '6px',
                   borderRadius: '50%',
                   background: '#FFB86B',
                 }}
@@ -117,9 +117,9 @@ export function Dock({
           <div
             style={{
               width: '1px',
-              height: '40px',
+              height: '50px',
               background: 'rgba(255, 224, 184, 0.2)',
-              margin: '0 2px',
+              margin: '0 4px',
             }}
           />
           {minimizedIds.map((winId) => (
@@ -129,13 +129,13 @@ export function Dock({
               title={`Restore ${winId}`}
               onClick={() => onRestoreMinimized(winId)}
               style={{
-                width: '48px',
-                height: '48px',
-                borderRadius: '12px',
+                width: '58px',
+                height: '58px',
+                borderRadius: '15px',
                 border: '1px solid rgba(255, 224, 184, 0.25)',
                 background: 'rgba(255, 240, 220, 0.12)',
                 color: '#F5EFE6',
-                fontSize: '11px',
+                fontSize: '13px',
                 fontWeight: 700,
                 cursor: 'pointer',
                 overflow: 'hidden',
