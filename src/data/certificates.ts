@@ -1,32 +1,58 @@
-// TODO(kanak): Replace with your real certificates and credential URLs.
 export interface CertificateItem {
+  id: string;
   title: string;
   issuer: string;
-  date: string;
-  image: string;
-  url: string;
+  recipientName: string;
+  details?: string;
+  date?: string;
+  image?: string;
+  url?: string;
+  verifyUrl?: string;
 }
 
 export const CERTIFICATES: CertificateItem[] = [
   {
-    title: 'Cloud Architecture Associate (Placeholder)',
-    issuer: 'Cloud Provider Institute',
-    date: '2026',
-    image: '/covers/cover-1.svg',
-    url: 'https://example.com/cert-1',
+    id: 'national-buildathon-2026',
+    title: 'National Buildathon 2026',
+    issuer: 'Unstop (Code Forge / Forge India)',
+    recipientName: 'Arnav Bansal',
+    details: 'Verified credential with QR code · Team DevGems',
+    date: undefined,
+    image: undefined,
+    url: undefined,
+    verifyUrl: undefined,
   },
   {
-    title: 'Interactive WebGL & Shaders (Placeholder)',
-    issuer: 'Graphics Academy',
-    date: '2025',
-    image: '/covers/cover-2.svg',
-    url: 'https://example.com/cert-2',
+    id: 'ibm-ai-fundamentals',
+    title: 'IBM AI Fundamentals',
+    issuer: 'IBM SkillsBuild (Credly)',
+    recipientName: 'Arnav Bansal',
+    details: 'Credly badge credential',
+    date: undefined,
+    image: undefined,
+    url: undefined,
+    verifyUrl: undefined,
   },
   {
-    title: 'Distributed Systems Foundations (Placeholder)',
-    issuer: 'Systems Guild',
-    date: '2024',
-    image: '/covers/cover-3.svg',
-    url: 'https://example.com/cert-3',
+    id: 'google-cloud-arcade',
+    title: 'Google Cloud Arcade',
+    issuer: 'Google Cloud',
+    recipientName: 'Arnav Bansal',
+    details: 'Perfect score on lab GSP105',
+    date: undefined,
+    image: undefined,
+    url: undefined,
+    verifyUrl: undefined,
+  },
+  {
+    id: 'google-cloud-launchpad-apac',
+    title: 'Google Cloud Career Launchpad (APAC)',
+    issuer: 'Google Cloud',
+    recipientName: 'Arnav Bansal',
+    details: 'Cloud Engineering track',
+    date: undefined,
+    image: undefined,
+    url: undefined,
+    verifyUrl: undefined,
   },
 ];

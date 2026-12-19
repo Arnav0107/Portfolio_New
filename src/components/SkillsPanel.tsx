@@ -40,51 +40,43 @@ export function SkillsPanel({ compact = false }: SkillsPanelProps) {
 
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: compact ? '1fr' : 'repeat(auto-fill, minmax(190px, 1fr))',
-              gap: '10px',
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '8px',
             }}
           >
             {group.items.map((skill) => (
               <div
                 key={skill.name}
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '7px',
                   background: 'rgba(20, 18, 16, 0.55)',
-                  border: '1px solid rgba(255, 224, 184, 0.1)',
+                  border: skill.learning
+                    ? '1px solid rgba(125, 196, 228, 0.35)'
+                    : '1px solid rgba(255, 224, 184, 0.12)',
                   borderRadius: '9px',
-                  padding: '8px 10px',
+                  padding: '7px 11px',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
                 }}
               >
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    marginBottom: '6px',
-                  }}
-                >
-                  <span>{skill.name}</span>
-                  <span style={{ fontSize: '11px', color: '#C8BCAE' }}>{skill.level}%</span>
-                </div>
-                <div
-                  style={{
-                    height: '6px',
-                    borderRadius: '999px',
-                    background: 'rgba(255, 240, 220, 0.1)',
-                    overflow: 'hidden',
-                  }}
-                >
-                  <div
+                <span>{skill.name}</span>
+                {skill.learning && (
+                  <span
                     style={{
-                      width: `${skill.level}%`,
-                      height: '100%',
+                      fontSize: '10.5px',
+                      fontWeight: 700,
+                      padding: '2px 6px',
                       borderRadius: '999px',
-                      background: 'linear-gradient(90deg, #D99254 0%, #FFB86B 100%)',
+                      background: 'rgba(125, 196, 228, 0.16)',
+                      color: '#8AD0EE',
                     }}
-                  />
-                </div>
+                  >
+                    Learning
+                  </span>
+                )}
               </div>
             ))}
           </div>

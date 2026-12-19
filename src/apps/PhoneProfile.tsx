@@ -4,7 +4,7 @@ const LINK_STYLE: React.CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'space-between',
-  padding: '11px 14px',
+  padding: '10px 14px',
   borderRadius: 12,
   background: 'rgba(255, 248, 238, 0.08)',
   border: '1px solid rgba(255, 224, 186, 0.16)',
@@ -42,7 +42,7 @@ export function PhoneProfile() {
           justifyContent: 'space-between',
           fontSize: 11,
           opacity: 0.72,
-          marginBottom: 18,
+          marginBottom: 16,
           padding: '0 4px',
         }}
       >
@@ -59,13 +59,13 @@ export function PhoneProfile() {
       </div>
 
       {/* Profile identity card */}
-      <div style={{ textAlign: 'center', marginBottom: 18 }}>
+      <div style={{ textAlign: 'center', marginBottom: 14 }}>
         <img
           src={PROFILE.photo}
           alt={PROFILE.name}
           style={{
-            width: 84,
-            height: 84,
+            width: 82,
+            height: 82,
             borderRadius: '50%',
             objectFit: 'cover',
             border: '2px solid rgba(255, 196, 132, 0.5)',
@@ -73,52 +73,83 @@ export function PhoneProfile() {
           }}
         />
         <div style={{ fontSize: 19, fontWeight: 700, marginTop: 10 }}>{PROFILE.name}</div>
-        <div style={{ fontSize: 12.5, color: '#ffb86b', fontWeight: 600, marginTop: 3 }}>
+        <div style={{ fontSize: 12, color: '#ffb86b', fontWeight: 600, marginTop: 4, lineHeight: 1.35 }}>
           {PROFILE.tagline}
         </div>
-        <p style={{ fontSize: 12, lineHeight: 1.5, opacity: 0.8, margin: '10px 4px 0' }}>
-          {PROFILE.bio}
-        </p>
+        <div style={{ fontSize: 11, opacity: 0.75, marginTop: 4 }}>
+          {PROFILE.location} · {PROFILE.education}
+        </div>
       </div>
 
-      {/* Social & resume links */}
-      <div style={{ display: 'grid', gap: 9, marginTop: 4 }}>
-        <a href={PROFILE.socials.linkedin} target="_blank" rel="noopener noreferrer" style={LINK_STYLE}>
-          <span>LinkedIn</span>
-          <span style={{ opacity: 0.65 }}>↗</span>
-        </a>
-        <a href={PROFILE.socials.github} target="_blank" rel="noopener noreferrer" style={LINK_STYLE}>
-          <span>GitHub</span>
-          <span style={{ opacity: 0.65 }}>↗</span>
-        </a>
-        <a href={PROFILE.socials.x} target="_blank" rel="noopener noreferrer" style={LINK_STYLE}>
-          <span>X (Twitter)</span>
-          <span style={{ opacity: 0.65 }}>↗</span>
-        </a>
-        <a href={PROFILE.socials.email} style={LINK_STYLE}>
-          <span>Email Me</span>
-          <span style={{ opacity: 0.65 }}>✉</span>
-        </a>
+      {/* Two headline stats */}
+      <div style={{ display: 'grid', gap: 7, marginBottom: 14 }}>
+        {PROFILE.headlineStats.map((stat) => (
+          <div
+            key={stat}
+            style={{
+              padding: '8px 11px',
+              borderRadius: 10,
+              background: 'rgba(255, 184, 107, 0.14)',
+              border: '1px solid rgba(255, 184, 107, 0.28)',
+              fontSize: 11.5,
+              fontWeight: 600,
+              color: '#ffe1b6',
+              textAlign: 'center',
+            }}
+          >
+            {stat}
+          </div>
+        ))}
       </div>
 
-      <a
-        href={PROFILE.resumeUrl}
-        target={PROFILE.resumeUrl.startsWith('#') ? undefined : '_blank'}
-        rel={PROFILE.resumeUrl.startsWith('#') ? undefined : 'noopener noreferrer'}
-        style={{
-          marginTop: 'auto',
-          padding: '12px 14px',
-          borderRadius: 14,
-          background: 'linear-gradient(135deg, #ffb86b, #e07b42)',
-          color: '#1b140f',
-          textAlign: 'center',
-          textDecoration: 'none',
-          fontWeight: 800,
-          fontSize: 13.5,
-        }}
-      >
-        Download Resume
-      </a>
+      {/* Available social links (only render when defined) */}
+      <div style={{ display: 'grid', gap: 8 }}>
+        {PROFILE.socials.github && (
+          <a href={PROFILE.socials.github} target="_blank" rel="noopener noreferrer" style={LINK_STYLE}>
+            <span>GitHub</span>
+            <span style={{ opacity: 0.65 }}>↗</span>
+          </a>
+        )}
+        {PROFILE.socials.x && (
+          <a href={PROFILE.socials.x} target="_blank" rel="noopener noreferrer" style={LINK_STYLE}>
+            <span>X (Twitter)</span>
+            <span style={{ opacity: 0.65 }}>↗</span>
+          </a>
+        )}
+        {PROFILE.socials.linkedin && (
+          <a href={PROFILE.socials.linkedin} target="_blank" rel="noopener noreferrer" style={LINK_STYLE}>
+            <span>LinkedIn</span>
+            <span style={{ opacity: 0.65 }}>↗</span>
+          </a>
+        )}
+        {PROFILE.socials.email && (
+          <a href={PROFILE.socials.email} style={LINK_STYLE}>
+            <span>Email Me</span>
+            <span style={{ opacity: 0.65 }}>✉</span>
+          </a>
+        )}
+      </div>
+
+      {PROFILE.resumeUrl && (
+        <a
+          href={PROFILE.resumeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            marginTop: 'auto',
+            padding: '12px 14px',
+            borderRadius: 14,
+            background: 'linear-gradient(135deg, #ffb86b, #e07b42)',
+            color: '#1b140f',
+            textAlign: 'center',
+            textDecoration: 'none',
+            fontWeight: 800,
+            fontSize: 13.5,
+          }}
+        >
+          Download Resume
+        </a>
+      )}
     </div>
   );
 }

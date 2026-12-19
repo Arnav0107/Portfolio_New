@@ -35,15 +35,25 @@ export function Dock({
 
   const handleClick = (item: DockItem) => {
     if (item.id === 'github') {
-      window.open(PROFILE.socials.github, '_blank', 'noopener,noreferrer');
+      if (PROFILE.socials.github) {
+        window.open(PROFILE.socials.github, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     if (item.id === 'mail') {
-      window.open(PROFILE.socials.email, '_self');
+      if (PROFILE.socials.email) {
+        window.open(PROFILE.socials.email, '_self');
+      }
       return;
     }
     onOpenApp(item.id);
   };
+
+  const visibleItems = DOCK_ITEMS.filter((item) => {
+    if (item.id === 'github') return Boolean(PROFILE.socials.github);
+    if (item.id === 'mail') return Boolean(PROFILE.socials.email);
+    return true;
+  });
 
   return (
     <div
@@ -65,7 +75,7 @@ export function Dock({
         zIndex: 60,
       }}
     >
-      {DOCK_ITEMS.map((item, idx) => {
+      {visibleItems.map((item, idx) => {
         const dist = hoveredIdx === null ? 99 : Math.abs(hoveredIdx - idx);
         const scale = dist === 0 ? 1.3 : dist === 1 ? 1.14 : 1;
         const lift = dist === 0 ? -12 : dist === 1 ? -5 : 0;

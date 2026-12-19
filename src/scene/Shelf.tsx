@@ -202,9 +202,9 @@ export function Shelf() {
         <>
           <SkillBooksRow
             position={[-0.51, 1.723, 0.06]}
-            skills={SHELF_BOOK_SKILLS.slice(0, 7)}
+            skills={SHELF_BOOK_SKILLS}
           />
-          <BookRow position={[-0.12, 1.723, 0.06]} count={17} seed={505} leanLast />
+          <BookRow position={[-0.06, 1.723, 0.06]} count={15} seed={505} leanLast />
         </>
       ) : (
         <>

@@ -1,10 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { CertificateItem } from '../data/certificates';
-import type { ProjectItem } from '../data/projects';
+import { PROFILE } from '../data/profile';
+import { PROJECTS, type ProjectItem } from '../data/projects';
 import { Dock, type DockAppId } from './Dock';
 import {
+  AboutMeApp,
   CertificatePreviewApp,
   FinderApp,
+  OpenSourceList,
   ProjectDetailApp,
   type FinderSection,
 } from './MacApps';
@@ -19,22 +22,32 @@ const LazyMusicApp = lazy(() =>
   import('../apps/music/MusicApp').then((m) => ({ default: m.MusicApp }))
 );
 
+type DesktopIconAction =
+  | { kind: 'finder'; section: FinderSection }
+  | { kind: 'open-source' }
+  | { kind: 'about' };
+
 interface DesktopIconDef {
-  id: FinderSection;
+  id: string;
   label: string;
   glyph: string;
+  action: DesktopIconAction;
 }
 
 const DESKTOP_ICONS: DesktopIconDef[] = [
-  { id: 'projects', label: 'Projects', glyph: '📁' },
-  { id: 'certificates', label: 'Certificates', glyph: '📁' },
-  { id: 'achievements', label: 'Achievements', glyph: '📁' },
-  { id: 'skills', label: 'Skills', glyph: '📁' },
-  { id: 'resume', label: 'Resume.pdf', glyph: '📄' },
+  { id: 'projects', label: 'Projects', glyph: '📁', action: { kind: 'finder', section: 'projects' } },
+  { id: 'open-source', label: 'Open Source', glyph: '🌍', action: { kind: 'open-source' } },
+  { id: 'certificates', label: 'Certificates', glyph: '📁', action: { kind: 'finder', section: 'certificates' } },
+  { id: 'achievements', label: 'Achievements', glyph: '📁', action: { kind: 'finder', section: 'achievements' } },
+  { id: 'skills', label: 'Skills', glyph: '📁', action: { kind: 'finder', section: 'skills' } },
+  { id: 'about-me', label: 'About Me.txt', glyph: '📝', action: { kind: 'about' } },
+  { id: 'resume', label: 'Resume.pdf', glyph: '📄', action: { kind: 'finder', section: 'resume' } },
 ];
 
 type WindowPayload =
   | { kind: 'finder'; section: FinderSection }
+  | { kind: 'open-source' }
+  | { kind: 'about' }
   | { kind: 'project'; project: ProjectItem }
   | { kind: 'certificate'; cert: CertificateItem }
   | { kind: 'music' };
@@ -53,9 +66,9 @@ export function MacDesktop() {
       frame: {
         id: 'finder-projects',
         title: 'Finder — Projects',
-        x: 240,
+        x: 190,
         y: 108,
-        width: 960,
+        width: 940,
         height: 600,
         zIndex: 11,
         minimized: false,
@@ -83,7 +96,7 @@ export function MacDesktop() {
   }, []);
 
   const openOrFocusWindow = useCallback(
-    (id: string, title: string, payload: WindowPayload, size = { w: 960, h: 600 }) => {
+    (id: string, title: string, payload: WindowPayload, size = { w: 940, h: 600 }) => {
       setWindows((prev) => {
         const existing = prev.find((w) => w.frame.id === id);
         const nextZ = topZ + 1;
@@ -96,7 +109,7 @@ export function MacDesktop() {
           );
         }
         const offset = ((prev.length % 5) - 1) * 28;
-        const centeredX = Math.round((SCREEN_W - size.w) / 2) + offset;
+        const centeredX = Math.round((SCREEN_W - size.w) / 2) + offset - 40;
         const centeredY = Math.round((SCREEN_H - size.h - 70) / 2) + Math.round(offset * 0.7);
         return [
           ...prev,
@@ -120,13 +133,35 @@ export function MacDesktop() {
     [topZ]
   );
 
-  const handleDockApp = (id: DockAppId) => {
-    if (id === 'finder') {
-      openOrFocusWindow('finder-projects', 'Finder — Projects', {
+  const openProjectById = useCallback(
+    (projectId: string) => {
+      const proj = PROJECTS.find((p) => p.id === projectId);
+      if (!proj) return;
+      openOrFocusWindow(
+        `project-${proj.id}`,
+        proj.title,
+        { kind: 'project', project: proj },
+        { w: 660, h: 520 }
+      );
+    },
+    [openOrFocusWindow]
+  );
+
+  const handleDesktopDoubleClick = (icon: DesktopIconDef) => {
+    if (icon.action.kind === 'open-source') {
+      openOrFocusWindow('open-source', 'Open Source', { kind: 'open-source' }, { w: 780, h: 560 });
+    } else if (icon.action.kind === 'about') {
+      openOrFocusWindow('about-me', 'About Me.txt', { kind: 'about' }, { w: 640, h: 480 });
+    } else {
+      openOrFocusWindow(`finder-${icon.action.section}`, `Finder — ${icon.label}`, {
         kind: 'finder',
-        section: 'projects',
+        section: icon.action.section,
       });
-    } else if (id === 'projects') {
+    }
+  };
+
+  const handleDockApp = (id: DockAppId) => {
+    if (id === 'finder' || id === 'projects') {
       openOrFocusWindow('finder-projects', 'Finder — Projects', {
         kind: 'finder',
         section: 'projects',
@@ -162,7 +197,7 @@ export function MacDesktop() {
         }
       `}</style>
 
-      {/* Subtle ambient wallpaper noise / warm glow layer */}
+      {/* Subtle ambient wallpaper glow layer */}
       <div
         aria-hidden="true"
         style={{
@@ -176,15 +211,68 @@ export function MacDesktop() {
 
       <MenuBar activeAppName={activeWindow?.frame.title.split(' — ')[0] ?? 'Finder'} />
 
-      {/* Desktop folder icons */}
+      {/* Top-right desktop stats widget */}
+      <aside
+        aria-label="Highlight stats"
+        style={{
+          position: 'absolute',
+          top: `${MENU_H + 18}px`,
+          right: '24px',
+          width: '286px',
+          padding: '13px 15px',
+          borderRadius: '14px',
+          background: 'rgba(24, 20, 18, 0.72)',
+          backdropFilter: 'blur(18px)',
+          WebkitBackdropFilter: 'blur(18px)',
+          border: '1px solid rgba(255, 224, 184, 0.18)',
+          boxShadow: '0 12px 28px rgba(0, 0, 0, 0.35)',
+          color: '#F5EFE6',
+          fontFamily: 'system-ui, -apple-system, sans-serif',
+          zIndex: 6,
+          pointerEvents: 'none',
+        }}
+      >
+        <div
+          style={{
+            fontSize: '11px',
+            fontWeight: 700,
+            letterSpacing: '0.07em',
+            textTransform: 'uppercase',
+            color: '#FFB86B',
+            marginBottom: '8px',
+          }}
+        >
+          Highlights · {PROFILE.name}
+        </div>
+        <div style={{ display: 'grid', gap: '7px' }}>
+          {PROFILE.headlineStats.map((stat) => (
+            <div
+              key={stat}
+              style={{
+                fontSize: '13px',
+                fontWeight: 600,
+                padding: '7px 10px',
+                borderRadius: '8px',
+                background: 'rgba(255, 184, 107, 0.12)',
+                border: '1px solid rgba(255, 184, 107, 0.22)',
+                color: '#F7E7CE',
+              }}
+            >
+              {stat}
+            </div>
+          ))}
+        </div>
+      </aside>
+
+      {/* Desktop folder icons column (below top-right stats widget, 2 neat columns if tall) */}
       <div
         style={{
           position: 'absolute',
-          top: `${MENU_H + 26}px`,
-          right: '26px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
+          top: `${MENU_H + 158}px`,
+          right: '24px',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, 114px)',
+          gap: '12px',
           zIndex: 5,
         }}
       >
@@ -200,14 +288,11 @@ export function MacDesktop() {
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation();
-                openOrFocusWindow(`finder-${icon.id}`, `Finder — ${icon.label}`, {
-                  kind: 'finder',
-                  section: icon.id,
-                });
+                handleDesktopDoubleClick(icon);
               }}
               style={{
-                width: '108px',
-                padding: '10px 8px',
+                width: '114px',
+                padding: '9px 6px',
                 borderRadius: '12px',
                 border: selected
                   ? '1px solid rgba(255, 184, 107, 0.55)'
@@ -217,17 +302,18 @@ export function MacDesktop() {
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: '7px',
+                gap: '6px',
                 cursor: 'pointer',
                 fontFamily: 'system-ui, -apple-system, sans-serif',
               }}
             >
-              <span style={{ fontSize: '44px', lineHeight: 1 }}>{icon.glyph}</span>
+              <span style={{ fontSize: '40px', lineHeight: 1 }}>{icon.glyph}</span>
               <span
                 style={{
-                  fontSize: '14px',
+                  fontSize: '13.5px',
                   fontWeight: 600,
                   textShadow: '0 1px 3px rgba(0,0,0,0.8)',
+                  textAlign: 'center',
                 }}
               >
                 {icon.label}
@@ -284,12 +370,13 @@ export function MacDesktop() {
                   `project-${proj.id}`,
                   proj.title,
                   { kind: 'project', project: proj },
-                  { w: 620, h: 520 }
+                  { w: 660, h: 520 }
                 )
               }
+              onOpenProjectById={openProjectById}
               onOpenCertificatePreview={(cert) =>
                 openOrFocusWindow(
-                  `cert-${cert.title}`,
+                  `cert-${cert.id}`,
                   cert.title,
                   { kind: 'certificate', cert },
                   { w: 560, h: 460 }
@@ -297,6 +384,15 @@ export function MacDesktop() {
               }
             />
           )}
+          {payload.kind === 'open-source' && (
+            <div style={{ padding: '20px 24px', overflow: 'auto', height: '100%', boxSizing: 'border-box' }}>
+              <h2 style={{ margin: '0 0 16px', fontSize: '20px', fontWeight: 700 }}>
+                Open Source Contributions
+              </h2>
+              <OpenSourceList />
+            </div>
+          )}
+          {payload.kind === 'about' && <AboutMeApp />}
           {payload.kind === 'project' && <ProjectDetailApp project={payload.project} />}
           {payload.kind === 'certificate' && <CertificatePreviewApp cert={payload.cert} />}
           {payload.kind === 'music' && (

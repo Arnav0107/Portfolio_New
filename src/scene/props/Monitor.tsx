@@ -4,7 +4,9 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../../components/Interactive';
 import { FEATURES } from '../../config/features';
+import { GITHUB_USERNAME } from '../../data/github';
 import fallbackData from '../../data/githubFallback.json';
+import { PROFILE } from '../../data/profile';
 import { palette } from '../../theme/palette';
 import {
   getScreenWorldPoseFromMesh,
@@ -52,7 +54,7 @@ function createGitHubTexture(maxAnisotropy: number): THREE.CanvasTexture {
     ctx.fill();
     ctx.fillStyle = '#e6edf3';
     ctx.font = '600 12px sans-serif';
-    ctx.fillText(`github.com / ${fallbackData.user.login}`, 42, 22);
+    ctx.fillText(`github.com / ${GITHUB_USERNAME}`, 42, 22);
 
     ctx.fillStyle = '#238636';
     ctx.fillRect(536, 9, 86, 18);
@@ -72,10 +74,10 @@ function createGitHubTexture(maxAnisotropy: number): THREE.CanvasTexture {
     ctx.fill();
     ctx.fillStyle = '#e6edf3';
     ctx.font = 'bold 13px sans-serif';
-    ctx.fillText('Kanak Dev', 28, 138);
+    ctx.fillText(PROFILE.name, 28, 138);
     ctx.fillStyle = '#8b949e';
     ctx.font = '11px sans-serif';
-    ctx.fillText(`@${fallbackData.user.login}`, 28, 154);
+    ctx.fillText(`@${GITHUB_USERNAME}`, 28, 154);
 
     ctx.fillStyle = '#30363d';
     ctx.fillRect(28, 172, 128, 1);

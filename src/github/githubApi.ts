@@ -37,7 +37,7 @@ interface CachedEntry {
 }
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
-const STORAGE_KEY = `room-portfolio:github:${GITHUB_USERNAME}`;
+const STORAGE_KEY = `room-portfolio:github:v3:${GITHUB_USERNAME}`;
 
 function readSessionCache(): CachedEntry | null {
   try {
