@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { FEATURES } from '../config/features';
+import { getAllQuotePosters } from '../data/quotes';
 import { poolEngine } from '../pool/engine';
 
 export type ViewMode =
@@ -12,7 +13,7 @@ export type ViewMode =
   | 'focus:laptop'
   | 'focus:monitor'
   | 'focus:medals'
-  | 'focus:poster';
+  | 'focus:quotes';
 
 export interface ViewSnapshot {
   mode: ViewMode;
@@ -24,7 +25,7 @@ export interface ViewSnapshot {
   seatAutoOpenLaptop: boolean;
   pendingFocusAfterSeat: 'laptop' | 'monitor' | null;
   activeSkillGroupIndex: number;
-  activePosterId: string | null;
+  activeQuoteIndex: number;
   achievementsOpen: boolean;
   pendingProjectId: string | null;
   pendingCertificateId: string | null;
@@ -46,7 +47,7 @@ let state: ViewSnapshot = {
   seatAutoOpenLaptop: false,
   pendingFocusAfterSeat: null,
   activeSkillGroupIndex: 0,
-  activePosterId: null,
+  activeQuoteIndex: 0,
   achievementsOpen: false,
   pendingProjectId: null,
   pendingCertificateId: null,
@@ -211,16 +212,29 @@ export const viewStore = {
     emit();
   },
 
-  enterPosterFocus(posterId: string): void {
+  enterQuoteFocus(quoteIndex: number): void {
     if (!FEATURES.posters || state.transitioning) return;
+    const total = Math.max(1, getAllQuotePosters().length);
+    const wrapped = ((quoteIndex % total) + total) % total;
     const prev = state.mode === 'seated' ? 'seated' : 'idle';
     state = {
       ...state,
-      previousMode: state.mode === 'focus:poster' ? state.previousMode : prev,
-      mode: 'focus:poster',
-      activePosterId: posterId,
+      previousMode: state.mode === 'focus:quotes' ? state.previousMode : prev,
+      mode: 'focus:quotes',
+      activeQuoteIndex: wrapped,
       hoverLabel: null,
       tableHovered: false,
+    };
+    emit();
+  },
+
+  stepQuote(delta: number): void {
+    if (state.mode !== 'focus:quotes' || state.transitioning) return;
+    const total = Math.max(1, getAllQuotePosters().length);
+    const nextIdx = ((state.activeQuoteIndex + delta) % total + total) % total;
+    state = {
+      ...state,
+      activeQuoteIndex: nextIdx,
     };
     emit();
   },
@@ -344,7 +358,7 @@ export const viewStore = {
       return;
     }
 
-    // 4. focus:phone / focus:poster / focus:medals / focus:bookshelf / pool / seated -> previousMode or idle
+    // 4. focus:phone / focus:quotes / focus:medals / focus:bookshelf / pool / seated -> previousMode or idle
     const nextMode =
       state.mode === 'seated' || state.mode === 'pool' || state.mode === 'focus:bookshelf'
         ? 'idle'
@@ -356,7 +370,6 @@ export const viewStore = {
       ...state,
       mode: nextMode,
       previousMode: 'idle',
-      activePosterId: null,
       hoverLabel: null,
       tableHovered: false,
       laptopOpen: nextMode === 'idle' ? false : state.laptopOpen,

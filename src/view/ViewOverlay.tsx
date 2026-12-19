@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { FEATURES } from '../config/features';
+import { getAllQuotePosters } from '../data/quotes';
 import { SKILL_GROUPS } from '../data/skills';
 import {
   TOTAL_BOOK_SPREADS,
@@ -47,13 +48,26 @@ const BUTTON_STYLE: React.CSSProperties = {
 };
 
 export function ViewOverlay() {
-  const { mode, fadeOpacity, hoverLabel, laptopOpen, achievementsOpen } = useViewStore();
+  const {
+    mode,
+    fadeOpacity,
+    hoverLabel,
+    laptopOpen,
+    achievementsOpen,
+    activeQuoteIndex,
+    transitioning,
+  } = useViewStore();
   const { spread, turning } = useSkillsBookHud();
   const isCompact = useIsCompactViewport();
+  const swipeStartXRef = useRef<number | null>(null);
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1024,
     h: typeof window !== 'undefined' ? window.innerHeight : 768,
   }));
+
+  const quotePosters = getAllQuotePosters();
+  const totalQuotes = quotePosters.length;
+  const activeQuote = quotePosters[activeQuoteIndex] ?? quotePosters[0];
 
   useEffect(() => {
     const onResize = () => {
@@ -63,6 +77,22 @@ export function ViewOverlay() {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // ArrowLeft / ArrowRight keyboard navigation in quote carousel
+  useEffect(() => {
+    if (mode !== 'focus:quotes') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        viewStore.stepQuote(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        viewStore.stepQuote(-1);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mode]);
+
   const isAnyFocusMode =
     mode === 'focus:bookshelf' ||
     mode === 'focus:skillsBook' ||
@@ -70,13 +100,13 @@ export function ViewOverlay() {
     mode === 'focus:laptop' ||
     mode === 'focus:monitor' ||
     mode === 'focus:medals' ||
-    mode === 'focus:poster';
+    mode === 'focus:quotes';
 
   const showVignette =
     mode === 'focus:phone' ||
     mode === 'focus:skillsBook' ||
     mode === 'focus:medals' ||
-    mode === 'focus:poster';
+    mode === 'focus:quotes';
 
   const compactOsScale = Math.min((viewport.w - 16) / 1440, (viewport.h - 72) / 900);
   const compactGhScale = Math.min((viewport.w - 16) / 1120, (viewport.h - 72) / 620);
@@ -221,6 +251,142 @@ export function ViewOverlay() {
             </button>
           )}
         </div>
+      )}
+
+      {/* Quote carousel edge arrows, swipe surface, dots & counter ("3 / 7") */}
+      {mode === 'focus:quotes' && (
+        <>
+          {/* Swipe / drag layer across viewport (does not intercept edge buttons) */}
+          <div
+            onPointerDown={(e) => {
+              swipeStartXRef.current = e.clientX;
+            }}
+            onPointerUp={(e) => {
+              if (swipeStartXRef.current === null) return;
+              const dx = e.clientX - swipeStartXRef.current;
+              swipeStartXRef.current = null;
+              if (Math.abs(dx) > 36) {
+                viewStore.stepQuote(dx < 0 ? 1 : -1);
+              }
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 30,
+              touchAction: 'none',
+            }}
+          />
+
+          <button
+            type="button"
+            aria-label="Previous quote poster"
+            disabled={transitioning}
+            onClick={() => viewStore.stepQuote(-1)}
+            style={{
+              position: 'fixed',
+              left: '18px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: '46px',
+              height: '46px',
+              borderRadius: '50%',
+              fontSize: '22px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'grid',
+              placeItems: 'center',
+              zIndex: 60,
+              opacity: transitioning ? 0.5 : 1,
+              ...GLASS_STYLE,
+            }}
+          >
+            ‹
+          </button>
+
+          <button
+            type="button"
+            aria-label="Next quote poster"
+            disabled={transitioning}
+            onClick={() => viewStore.stepQuote(1)}
+            style={{
+              position: 'fixed',
+              right: '18px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: '46px',
+              height: '46px',
+              borderRadius: '50%',
+              fontSize: '22px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'grid',
+              placeItems: 'center',
+              zIndex: 60,
+              opacity: transitioning ? 0.5 : 1,
+              ...GLASS_STYLE,
+            }}
+          >
+            ›
+          </button>
+
+          <div
+            style={{
+              position: 'fixed',
+              bottom: '20px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '10px 16px',
+              borderRadius: '14px',
+              zIndex: 60,
+              fontFamily: 'system-ui, -apple-system, sans-serif',
+              maxWidth: 'calc(100vw - 40px)',
+              ...GLASS_STYLE,
+            }}
+          >
+            <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#F5EFE6', textAlign: 'center' }}>
+              {activeQuote.headline}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {quotePosters.map((q, idx) => {
+                const isCurrent = idx === activeQuoteIndex;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    aria-label={`Go to poster ${idx + 1} of ${totalQuotes}`}
+                    disabled={transitioning}
+                    onClick={() => viewStore.enterQuoteFocus(idx)}
+                    style={{
+                      width: isCurrent ? '20px' : '9px',
+                      height: '9px',
+                      borderRadius: '999px',
+                      border: 'none',
+                      padding: 0,
+                      cursor: 'pointer',
+                      background: isCurrent ? '#FFB86B' : 'rgba(255, 240, 220, 0.35)',
+                      transition: 'width 0.2s ease, background 0.2s ease',
+                    }}
+                  />
+                );
+              })}
+              <span
+                style={{
+                  marginLeft: '6px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: '#FFD9A0',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {activeQuoteIndex + 1} / {totalQuotes}
+              </span>
+            </div>
+          </div>
+        </>
       )}
 
       {/* 3D SkillsBook HUD controls */}

@@ -2,7 +2,8 @@ export interface QuotePosterItem {
   id: string;
   headline: string;
   caption: string;
-  imageSrc: string;
+  imageSrc?: string;
+  accent?: 'terracotta' | 'sage';
 }
 
 export const FEATURED_QUOTE: QuotePosterItem = {
@@ -43,4 +44,14 @@ export const GRID_QUOTES: QuotePosterItem[] = [
     caption: 'ENDURANCE',
     imageSrc: '/posters/poster-5.jpg',
   },
+  {
+    id: 'poster-6',
+    headline: 'Break it, fix it, ship it.',
+    caption: 'ARNAV BANSAL  •  README',
+    accent: 'terracotta',
+  },
 ];
+
+export function getAllQuotePosters(): QuotePosterItem[] {
+  return [FEATURED_QUOTE, ...GRID_QUOTES.slice(0, 6)];
+}

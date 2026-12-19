@@ -6,7 +6,7 @@ import { getMedalsFocusPose } from '../scene/Medals';
 import { getSkillsBookFocusPose } from '../scene/SkillsBook';
 import { materials } from '../scene/materials';
 import { getMonitorScreenFocusPose } from '../scene/props/Monitor';
-import { getPosterScreenFocusPose } from '../scene/props/Paintings';
+import { getQuotePoseByIndex } from '../scene/props/Paintings';
 import { getPhoneScreenFocusPose } from '../scene/props/SideTableProps';
 import {
   POOL_ENABLED,
@@ -44,7 +44,7 @@ type PerspFocusMode =
   | 'focus:phone'
   | 'focus:skillsBook'
   | 'focus:medals'
-  | 'focus:poster';
+  | 'focus:quotes';
 
 type ActiveTransition =
   | {
@@ -116,6 +116,7 @@ const SEAT_NEAR = 0.05;
 const FOCUS_FOV = 40;
 const FOCUS_NEAR = 0.02;
 const FOCUS_TWEEN_DURATION = 0.85;
+const QUOTE_SLIDE_DURATION = 0.6;
 const MAX_DOWNWARD_PITCH_DEG = 15;
 
 function isPerspFocusMode(mode: ViewMode): mode is PerspFocusMode {
@@ -125,13 +126,13 @@ function isPerspFocusMode(mode: ViewMode): mode is PerspFocusMode {
     mode === 'focus:phone' ||
     mode === 'focus:skillsBook' ||
     mode === 'focus:medals' ||
-    mode === 'focus:poster'
+    mode === 'focus:quotes'
   );
 }
 
 function getQuadPoseForMode(
   mode: PerspFocusMode,
-  activePosterId: string | null
+  activeQuoteIndex: number
 ): { pose: ScreenWorldPose | null; fill: number; fov: number } {
   switch (mode) {
     case 'focus:laptop':
@@ -144,10 +145,10 @@ function getQuadPoseForMode(
       return { pose: getSkillsBookFocusPose(), fill: 0.9, fov: FOCUS_FOV };
     case 'focus:medals':
       return { pose: getMedalsFocusPose(), fill: 0.86, fov: FOCUS_FOV };
-    case 'focus:poster':
+    case 'focus:quotes':
       return {
-        pose: activePosterId ? getPosterScreenFocusPose(activePosterId) : null,
-        fill: 0.92,
+        pose: getQuotePoseByIndex(activeQuoteIndex),
+        fill: 0.7,
         fov: FOCUS_FOV,
       };
   }
@@ -274,7 +275,7 @@ function applyPerspectiveSeatPose(
 
 export function CameraRig() {
   const { camera, controls, scene, size, set } = useThree();
-  const { mode, activePosterId } = useViewStore();
+  const { mode, activeQuoteIndex } = useViewStore();
 
   const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
   const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -282,6 +283,7 @@ export function CameraRig() {
   const lastIdleTargetRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 1.35, 0.55));
   const seatPoseRef = useRef<SeatPose | null>(null);
   const prevModeRef = useRef<ViewMode>('idle');
+  const prevQuoteIdxRef = useRef<number>(activeQuoteIndex);
   const transitionRef = useRef<ActiveTransition | null>(null);
 
   const [debugVisible, setDebugVisible] = useState(false);
@@ -309,7 +311,7 @@ export function CameraRig() {
     p.aspect = aspect;
 
     if (isPerspFocusMode(mode)) {
-      const { pose, fill, fov } = getQuadPoseForMode(mode, activePosterId);
+      const { pose, fill, fov } = getQuadPoseForMode(mode, activeQuoteIndex);
       if (pose) {
         const focusPose = focusOnQuad(pose, { fill, fov, aspect });
         if (focusPose) {
@@ -339,7 +341,7 @@ export function CameraRig() {
     }
 
     p.updateProjectionMatrix();
-  }, [activePosterId, camera, mode, size.height, size.width]);
+  }, [activeQuoteIndex, camera, mode, size.height, size.width]);
 
   // Escape chain: overlay page -> focus view -> previous mode
   useEffect(() => {
@@ -358,9 +360,15 @@ export function CameraRig() {
   }, []);
 
   useEffect(() => {
-    if (mode === prevModeRef.current) return;
+    const quoteChangedInQuotes =
+      mode === 'focus:quotes' &&
+      prevModeRef.current === 'focus:quotes' &&
+      activeQuoteIndex !== prevQuoteIdxRef.current;
+
+    if (mode === prevModeRef.current && !quoteChangedInQuotes) return;
     const prevMode = prevModeRef.current;
     prevModeRef.current = mode;
+    prevQuoteIdxRef.current = activeQuoteIndex;
 
     const ortho = orthoCamRef.current;
     const persp = perspCamRef.current;
@@ -535,9 +543,9 @@ export function CameraRig() {
       return;
     }
 
-    // Unified quad focus via focusOnQuad (laptop, monitor, phone, skillsBook, medals, poster)
+    // Unified quad focus via focusOnQuad (laptop, monitor, phone, skillsBook, medals, quotes)
     if (isPerspFocusMode(mode)) {
-      const { pose, fill, fov } = getQuadPoseForMode(mode, activePosterId);
+      const { pose, fill, fov } = getQuadPoseForMode(mode, activeQuoteIndex);
       if (!pose) return;
       const focusPose = focusOnQuad(pose, { fill, fov, aspect });
       if (!focusPose) return;
@@ -590,10 +598,14 @@ export function CameraRig() {
       } else {
         set({ camera: persp });
         viewStore.setTransitioning(true);
+        const duration =
+          mode === 'focus:quotes' && prevMode === 'focus:quotes'
+            ? QUOTE_SLIDE_DURATION
+            : FOCUS_TWEEN_DURATION;
         transitionRef.current = {
           kind: 'perspFocus',
           elapsed: 0,
-          duration: FOCUS_TWEEN_DURATION,
+          duration,
           fromPos: persp.position.clone(),
           fromQuat: persp.quaternion.clone(),
           fromUp: persp.up.clone(),
@@ -661,7 +673,7 @@ export function CameraRig() {
         toMode: 'idle',
       };
     }
-  }, [activePosterId, camera, controls, mode, scene, set, size.height, size.width]);
+  }, [activeQuoteIndex, camera, controls, mode, scene, set, size.height, size.width]);
 
   useFrame((_, delta) => {
     const orbit = controls as unknown as OrbitControlsLike | null;

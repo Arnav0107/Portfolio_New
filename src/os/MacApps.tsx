@@ -418,18 +418,33 @@ export function FinderApp({
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontSize: '15.5px', fontWeight: 700 }}>{proj.title}</span>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        padding: '2px 7px',
-                        borderRadius: '999px',
-                        background: 'rgba(255, 240, 220, 0.1)',
-                        color: '#E6DAC9',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {proj.status}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexShrink: 0 }}>
+                      {proj.links.live && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            background: 'rgba(63, 185, 80, 0.2)',
+                            color: '#7CE38B',
+                          }}
+                        >
+                          Live
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontSize: '11px',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: 'rgba(255, 240, 220, 0.1)',
+                          color: '#E6DAC9',
+                        }}
+                      >
+                        {proj.status}
+                      </span>
+                    </div>
                   </div>
                   {proj.rank && (
                     <div style={{ fontSize: '12px', fontWeight: 700, color: '#FFB86B' }}>
@@ -880,7 +895,7 @@ export function ProjectDetailApp({ project }: { project: ProjectItem }) {
                 textDecoration: 'none',
               }}
             >
-              Live Demo ↗
+              Live ↗
             </a>
           )}
           {project.links.demo && (

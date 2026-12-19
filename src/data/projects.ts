@@ -68,6 +68,7 @@ export const PROJECTS: ProjectItem[] = [
     rank: '17th overall worldwide',
     links: {
       github: 'https://github.com/Arnav0107/ReBind',
+      live: 'https://re-bind.vercel.app/',
     },
     images: [],
   },
@@ -112,7 +113,7 @@ export const PROJECTS: ProjectItem[] = [
     event: 'Monad Metropolis, Track 1 (Onchain Finance & Trading)',
     links: {
       github: 'https://github.com/Arnav0107/Prism',
-      live: 'https://prism-pink-ten.vercel.app',
+      live: 'https://prism-pink-ten.vercel.app/',
     },
     images: [],
   },
@@ -194,7 +195,9 @@ export const PROJECTS: ProjectItem[] = [
     stack: ['Blockchain Analytics', 'Full-Stack'],
     status: 'hackathon',
     event: 'Smart India Hackathon (SIH) 2026',
-    links: {},
+    links: {
+      github: 'https://github.com/Arnav0107/ChainNetra',
+    },
     images: [],
   },
   {
@@ -211,7 +214,7 @@ export const PROJECTS: ProjectItem[] = [
     event: 'SIH 2026 (DRDO problem statement; Rotax 914 piston engine)',
     links: {
       github: 'https://github.com/Arnav0107/MALE_UAV_Examiner',
-      live: 'https://sih-1-tau-sage.vercel.app',
+      live: 'https://sih-1-tau-sage.vercel.app/',
     },
     images: [],
   },
@@ -411,7 +414,10 @@ export const PROJECTS: ProjectItem[] = [
     description: 'NGO volunteer-matching platform hosted on Vercel.',
     stack: ['Web', 'Vercel'],
     status: 'shipped',
-    links: {},
+    links: {
+      github: 'https://github.com/Arnav0107/NGO-WEBSITE',
+      live: 'https://buildathon-ngo.vercel.app/',
+    },
     images: [],
   },
   {
