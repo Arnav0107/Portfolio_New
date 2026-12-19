@@ -14,9 +14,36 @@ body,
   overflow: hidden;
 }
 
+html.is-list-view,
+html.is-list-view body,
+html.is-list-view #root {
+  height: auto;
+  min-height: 100%;
+  overflow: auto;
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {
   outline: 2px solid #ffb86b;
   outline-offset: 2px;
+}
+
+.minibar-root {
+  transition: opacity 0.2s ease;
+}
+
+.minibar-dimmed {
+  opacity: 0.42;
+}
+
+.minibar-dimmed:hover,
+.minibar-dimmed:focus-within {
+  opacity: 1;
+}
+
+@media (max-width: 640px) {
+  .minibar-label {
+    display: none;
+  }
 }

@@ -9,6 +9,11 @@ export const FEATURES = {
   skillsBook: true,
   medals: true,
   posters: true,
+  intro: true,
+  hints: true,
+  tour: true,
+  miniBar: true,
+  listView: true,
 } as const;
 
 export type FeatureFlags = typeof FEATURES;

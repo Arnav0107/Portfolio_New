@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { FEATURES } from '../config/features';
+import { useIntroStore } from '../intro/introStore';
 import { Cue } from '../pool/Cue';
 import { poolStore, usePoolStore } from '../pool/poolStore';
 import { initPoolAudio } from '../pool/sound';
@@ -88,9 +90,11 @@ export function PoolTable() {
   const diamondsRef = useRef<THREE.InstancedMesh>(null);
   const { gl } = useThree();
   const { mode, tableHovered } = usePoolStore();
+  const { phase: introPhase } = useIntroStore();
+  const introLocked = FEATURES.intro && introPhase !== 'done';
 
   useEffect(() => {
-    if (!POOL_ENABLED || mode !== 'idle') return;
+    if (!POOL_ENABLED || mode !== 'idle' || introLocked) return;
     const canvas = gl.domElement;
     if (tableHovered) {
       document.body.dataset.interactiveHover = 'true';
@@ -108,7 +112,7 @@ export function PoolTable() {
     return () => {
       delete document.body.dataset.interactiveHover;
     };
-  }, [gl, mode, tableHovered]);
+  }, [gl, introLocked, mode, tableHovered]);
 
   useLayoutEffect(() => {
     const inst = diamondsRef.current;
@@ -153,19 +157,19 @@ export function PoolTable() {
   const endRailZ = PLAYFIELD_LENGTH / 2 + RAIL_WIDTH / 2;
 
   const handleTableOver = (e: ThreeEvent<PointerEvent>) => {
-    if (!POOL_ENABLED || mode !== 'idle') return;
+    if (!POOL_ENABLED || mode !== 'idle' || introLocked) return;
     e.stopPropagation();
     poolStore.setTableHovered(true);
   };
 
   const handleTableOut = (e: ThreeEvent<PointerEvent>) => {
-    if (!POOL_ENABLED || mode !== 'idle') return;
+    if (!POOL_ENABLED || mode !== 'idle' || introLocked) return;
     e.stopPropagation();
     poolStore.setTableHovered(false);
   };
 
   const handleTableClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!POOL_ENABLED || mode !== 'idle') return;
+    if (!POOL_ENABLED || mode !== 'idle' || introLocked) return;
     e.stopPropagation();
     if (e.delta > 4) return;
     initPoolAudio();

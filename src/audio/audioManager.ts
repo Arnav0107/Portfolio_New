@@ -6,6 +6,8 @@ export type RepeatMode = 'off' | 'all' | 'one';
 export interface AudioState {
   trackIndex: number;
   playing: boolean;
+  muted: boolean;
+  trackError: string | null;
   currentTime: number;
   duration: number;
   volume: number;
@@ -14,23 +16,51 @@ export interface AudioState {
   activePlaylist: string;
 }
 
+export const HAS_PLAYABLE_MUSIC = MUSIC_TRACKS.some(
+  (t) => typeof t.src === 'string' && t.src.trim().length > 0
+);
+
+const DEFAULT_VOLUME = 0.4;
 const VOLUME_STORAGE_KEY = 'room-portfolio:music-volume';
+const MUTE_STORAGE_KEY = 'room-portfolio:audio-muted';
 
 function readStoredVolume(): number {
   try {
     const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
-    if (raw === null) return 0.65;
+    if (raw === null) return DEFAULT_VOLUME;
     const parsed = Number(raw);
-    if (Number.isFinite(parsed)) return Math.min(1, Math.max(0, parsed));
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.min(1, Math.max(0, parsed));
+    }
   } catch {
     // Ignore storage access errors in restricted environments.
   }
-  return 0.65;
+  return DEFAULT_VOLUME;
 }
 
 function saveStoredVolume(volume: number) {
   try {
     window.localStorage.setItem(VOLUME_STORAGE_KEY, String(volume));
+  } catch {
+    // Ignore storage access errors.
+  }
+}
+
+function clearBlockedMuteOnStartup(): boolean {
+  try {
+    // Clear any stale persisted mute flag so first playback is never silently blocked
+    if (window.localStorage.getItem(MUTE_STORAGE_KEY) === 'true') {
+      window.localStorage.removeItem(MUTE_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage access errors.
+  }
+  return false;
+}
+
+function saveStoredMuted(muted: boolean) {
+  try {
+    window.localStorage.setItem(MUTE_STORAGE_KEY, String(muted));
   } catch {
     // Ignore storage access errors.
   }
@@ -42,6 +72,8 @@ class AudioManager {
   private state: AudioState = {
     trackIndex: 0,
     playing: false,
+    muted: clearBlockedMuteOnStartup(),
+    trackError: null,
     currentTime: 0,
     duration: 0,
     volume: readStoredVolume(),
@@ -57,6 +89,10 @@ class AudioManager {
   private freqBins: Uint8Array<ArrayBuffer> | null = null;
   private sourceBound = false;
   private smoothedAmp = 0;
+  private fadeRafId = 0;
+  private startedOnce = false;
+  private unlockCleanup: (() => void) | null = null;
+  private unlockArmed = false;
 
   private emit() {
     this.listeners.forEach((l) => l());
@@ -80,15 +116,21 @@ class AudioManager {
     return MUSIC_TRACKS[this.state.trackIndex] ?? MUSIC_TRACKS[0];
   }
 
-  private ensureAudioGraph() {
+  getAudioContextState(): AudioContextState | 'uninitialized' {
+    return this.audioCtx ? this.audioCtx.state : 'uninitialized';
+  }
+
+  private ensureAudioElement() {
+    if (!HAS_PLAYABLE_MUSIC) return;
     if (!this.audioEl && typeof Audio !== 'undefined') {
       const el = new Audio(this.getCurrentTrack().src);
       el.preload = 'metadata';
       el.volume = this.state.volume;
+      el.muted = this.state.muted;
 
       el.addEventListener('loadedmetadata', () => {
         if (Number.isFinite(el.duration)) {
-          this.setState({ duration: el.duration });
+          this.setState({ duration: el.duration, trackError: null });
         }
       });
       el.addEventListener('timeupdate', () => {
@@ -101,15 +143,32 @@ class AudioManager {
         this.handleTrackEnded();
       });
       el.addEventListener('play', () => {
-        this.setState({ playing: true });
+        this.setState({ playing: true, trackError: null });
       });
       el.addEventListener('pause', () => {
         this.setState({ playing: false });
       });
+      el.addEventListener('error', () => {
+        const mediaErr = el.error;
+        console.error(
+          "Couldn't load track:",
+          el.src,
+          'error code:',
+          mediaErr ? mediaErr.code : 'unknown',
+          mediaErr?.message || ''
+        );
+        this.setState({
+          playing: false,
+          trackError: "Couldn't load this track",
+        });
+      });
 
       this.audioEl = el;
     }
+  }
 
+  private ensureAudioGraph() {
+    this.ensureAudioElement();
     if (this.audioEl && !this.audioCtx && typeof window !== 'undefined') {
       const AudioCtx =
         window.AudioContext ||
@@ -130,42 +189,188 @@ class AudioManager {
           this.analyser = analyser;
           this.freqBins = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
         } catch {
-          // Audio playback still works cleanly via HTMLAudioElement if WebAudio fails.
+          // Fallback cleanly to direct HTMLAudioElement output if WebAudio node wiring fails.
         }
       }
-    }
-
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
-      void this.audioCtx.resume().catch(() => {});
     }
   }
 
   private handleTrackEnded() {
     if (this.state.repeat === 'one' && this.audioEl) {
       this.audioEl.currentTime = 0;
-      void this.audioEl.play().catch(() => {});
+      void this.playCurrentElement();
       return;
     }
-    if (this.state.repeat === 'off' && !this.state.shuffle && this.state.trackIndex >= MUSIC_TRACKS.length - 1) {
+    if (
+      this.state.repeat === 'off' &&
+      !this.state.shuffle &&
+      this.state.trackIndex >= MUSIC_TRACKS.length - 1
+    ) {
       this.setState({ playing: false, currentTime: 0 });
       return;
     }
     this.next(true);
   }
 
+  private cancelFade() {
+    if (this.fadeRafId && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(this.fadeRafId);
+      this.fadeRafId = 0;
+    }
+  }
+
+  private disarmUnlockListener() {
+    this.unlockArmed = false;
+    if (this.unlockCleanup) {
+      this.unlockCleanup();
+      this.unlockCleanup = null;
+    }
+  }
+
+  private async playCurrentElement(): Promise<void> {
+    if (!this.audioEl) return;
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      try {
+        await this.audioCtx.resume();
+      } catch {
+        // Continue to audioEl.play() attempt cleanly.
+      }
+    }
+    try {
+      await this.audioEl.play();
+      this.startedOnce = true;
+      this.setState({ playing: true, trackError: null });
+    } catch (err) {
+      this.setState({ playing: false });
+      if (err instanceof DOMException && err.name === 'NotAllowedError') {
+        console.warn('[Audio] Playback blocked by autoplay policy until next user gesture.');
+        return;
+      }
+      console.error('[Audio] Playback failed for:', this.audioEl.src, err);
+    }
+  }
+
+  /**
+   * Used when the intro is disabled or skipped for returning visitors:
+   * arms a one-time first pointerdown / keydown listener that unlocks AudioContext & starts track 0.
+   */
+  armFirstGestureUnlock() {
+    if (!HAS_PLAYABLE_MUSIC || this.startedOnce || this.unlockArmed || typeof window === 'undefined') {
+      return;
+    }
+    this.unlockArmed = true;
+    const onFirstGesture = (e: Event) => {
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest?.('[data-sound-toggle="true"]')) {
+        return;
+      }
+      this.disarmUnlockListener();
+      if (!this.state.muted && !this.state.playing) {
+        void this.startFromUserGesture(0, DEFAULT_VOLUME);
+      }
+    };
+    window.addEventListener('pointerdown', onFirstGesture, { capture: true, once: true });
+    window.addEventListener('keydown', onFirstGesture, { capture: true, once: true });
+    this.unlockCleanup = () => {
+      window.removeEventListener('pointerdown', onFirstGesture, { capture: true });
+      window.removeEventListener('keydown', onFirstGesture, { capture: true });
+    };
+  }
+
+  /**
+   * Called directly inside a user gesture ("Click to enter", MiniBar sound toggle, or first gesture unlock):
+   * resumes AudioContext, unmutes, sets default volume 0.4, and plays track cleanly awaiting NotAllowedError.
+   */
+  async startFromUserGesture(
+    trackIndex = this.state.trackIndex,
+    targetVolume = DEFAULT_VOLUME
+  ): Promise<void> {
+    if (!HAS_PLAYABLE_MUSIC) return;
+    this.disarmUnlockListener();
+    this.cancelFade();
+
+    const clampedIdx =
+      ((trackIndex % MUSIC_TRACKS.length) + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
+    const nextVol = Math.max(0, Math.min(1, targetVolume));
+
+    saveStoredMuted(false);
+    saveStoredVolume(nextVol);
+    this.setState({
+      trackIndex: clampedIdx,
+      muted: false,
+      volume: nextVol,
+      trackError: null,
+    });
+
+    this.ensureAudioGraph();
+    if (!this.audioEl) return;
+
+    this.audioEl.muted = false;
+    this.audioEl.volume = nextVol;
+
+    const targetSrc = this.getCurrentTrack().src;
+    if (!this.audioEl.src.endsWith(targetSrc)) {
+      this.audioEl.src = targetSrc;
+      this.audioEl.currentTime = 0;
+    }
+
+    await this.playCurrentElement();
+  }
+
+  setMuted(muted: boolean) {
+    this.cancelFade();
+    if (muted) {
+      this.disarmUnlockListener();
+    }
+    if (this.audioEl) {
+      this.audioEl.muted = muted;
+      if (!muted && this.audioEl.volume === 0) {
+        this.audioEl.volume = DEFAULT_VOLUME;
+        saveStoredVolume(DEFAULT_VOLUME);
+        this.setState({ volume: DEFAULT_VOLUME });
+      }
+    }
+    saveStoredMuted(muted);
+    this.setState({ muted });
+  }
+
+  toggleMute() {
+    this.disarmUnlockListener();
+    const currentlyAudible = !this.state.muted && this.state.playing;
+    if (!currentlyAudible) {
+      const vol = this.state.volume > 0 ? this.state.volume : DEFAULT_VOLUME;
+      void this.startFromUserGesture(this.state.trackIndex, vol);
+      return;
+    }
+    this.setMuted(true);
+  }
+
   play() {
+    if (!HAS_PLAYABLE_MUSIC) return;
+    this.disarmUnlockListener();
     this.ensureAudioGraph();
     if (!this.audioEl) return;
     const targetSrc = this.getCurrentTrack().src;
     if (!this.audioEl.src.endsWith(targetSrc)) {
       this.audioEl.src = targetSrc;
     }
-    void this.audioEl.play().catch(() => {
-      this.setState({ playing: false });
-    });
+    if (this.audioEl.muted) {
+      this.audioEl.muted = false;
+      saveStoredMuted(false);
+      this.setState({ muted: false });
+    }
+    if (this.audioEl.volume === 0) {
+      this.audioEl.volume = DEFAULT_VOLUME;
+      saveStoredVolume(DEFAULT_VOLUME);
+      this.setState({ volume: DEFAULT_VOLUME });
+    }
+    this.setState({ trackError: null });
+    void this.playCurrentElement();
   }
 
   pause() {
+    this.disarmUnlockListener();
+    this.cancelFade();
     this.audioEl?.pause();
     this.setState({ playing: false });
   }
@@ -181,15 +386,28 @@ class AudioManager {
   selectTrack(index: number, autoplay = true) {
     const clamped = ((index % MUSIC_TRACKS.length) + MUSIC_TRACKS.length) % MUSIC_TRACKS.length;
     const track = MUSIC_TRACKS[clamped];
-    this.setState({ trackIndex: clamped, currentTime: 0, duration: 0 });
+    this.setState({
+      trackIndex: clamped,
+      currentTime: 0,
+      duration: 0,
+      trackError: null,
+    });
     if (autoplay) {
       this.ensureAudioGraph();
       if (this.audioEl) {
         this.audioEl.src = track.src;
         this.audioEl.currentTime = 0;
-        void this.audioEl.play().catch(() => {
-          this.setState({ playing: false });
-        });
+        if (this.audioEl.muted) {
+          this.audioEl.muted = false;
+          saveStoredMuted(false);
+          this.setState({ muted: false });
+        }
+        if (this.audioEl.volume === 0) {
+          this.audioEl.volume = DEFAULT_VOLUME;
+          saveStoredVolume(DEFAULT_VOLUME);
+          this.setState({ volume: DEFAULT_VOLUME });
+        }
+        void this.playCurrentElement();
       }
     } else if (this.audioEl) {
       this.audioEl.src = track.src;
@@ -224,13 +442,16 @@ class AudioManager {
 
   seek(timeSec: number) {
     if (!this.audioEl) return;
-    const maxTime = Number.isFinite(this.audioEl.duration) ? this.audioEl.duration : this.state.duration;
+    const maxTime = Number.isFinite(this.audioEl.duration)
+      ? this.audioEl.duration
+      : this.state.duration;
     const clamped = Math.max(0, Math.min(maxTime || 0, timeSec));
     this.audioEl.currentTime = clamped;
     this.setState({ currentTime: clamped });
   }
 
   setVolume(vol: number) {
+    this.cancelFade();
     const clamped = Math.max(0, Math.min(1, vol));
     if (this.audioEl) {
       this.audioEl.volume = clamped;
@@ -253,9 +474,9 @@ class AudioManager {
     this.setState({ activePlaylist: name });
   }
 
-  /** Normalized 0..1 audio energy for speaker woofer animation; 0 while paused. */
+  /** Normalized 0..1 audio energy for speaker woofer animation; 0 while paused or muted. */
   getAmplitude(): number {
-    if (!this.state.playing) {
+    if (!this.state.playing || this.state.muted) {
       this.smoothedAmp *= 0.8;
       return this.smoothedAmp < 0.002 ? 0 : this.smoothedAmp;
     }
@@ -274,7 +495,7 @@ class AudioManager {
   }
 
   getEqualizerBars(count = 6): number[] {
-    if (!this.state.playing) {
+    if (!this.state.playing || this.state.muted) {
       return Array.from({ length: count }, () => 0.14);
     }
     if (this.analyser && this.freqBins) {
@@ -286,7 +507,7 @@ class AudioManager {
       }
       return out;
     }
-    return Array.from({ length: count }, (_, i) => 0.35 + ((i % 3) * 0.18));
+    return Array.from({ length: count }, (_, i) => 0.35 + (i % 3) * 0.18);
   }
 }
 

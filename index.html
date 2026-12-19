@@ -3,9 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Room Portfolio</title>
+    <title>Arnav Bansal | Web3 + AI builder</title>
+    <style>
+      #initial-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: linear-gradient(180deg, #2b2724 0%, #4a443f 100%);
+        color: #f5efe6;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      #initial-splash .splash-name {
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      #initial-splash .splash-track {
+        width: min(220px, 60vw);
+        height: 3px;
+        border-radius: 999px;
+        background: rgba(255, 224, 184, 0.18);
+        overflow: hidden;
+        position: relative;
+      }
+      #initial-splash .splash-bar {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 42%;
+        background: #ffb86b;
+        border-radius: 999px;
+        animation: splashSlide 1.2s ease-in-out infinite;
+      }
+      @keyframes splashSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(260%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #initial-splash .splash-bar {
+          animation: none;
+          width: 65%;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="initial-splash" aria-label="Loading portfolio">
+      <div class="splash-name">Arnav Bansal</div>
+      <div class="splash-track"><div class="splash-bar"></div></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

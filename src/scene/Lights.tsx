@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import * as THREE from 'three';
+import { useIntroLightMultiplier } from '../intro/useIntroMultiplier';
 import { palette } from '../theme/palette';
 
 export type LightPresetName = 'day' | 'evening';
@@ -111,21 +114,42 @@ const SHADOW_MAP_SIZE =
 export function Lights() {
   const preset = LIGHT_PRESETS[ACTIVE_LIGHT_PRESET];
 
+  const ambientRef = useRef<THREE.AmbientLight>(null);
+  const hemi1Ref = useRef<THREE.HemisphereLight>(null);
+  const hemi2Ref = useRef<THREE.HemisphereLight>(null);
+  const sunRef = useRef<THREE.DirectionalLight>(null);
+  const led1Ref = useRef<THREE.PointLight>(null);
+  const led2Ref = useRef<THREE.PointLight>(null);
+  const led3Ref = useRef<THREE.PointLight>(null);
+  const led4Ref = useRef<THREE.PointLight>(null);
+
+  useIntroLightMultiplier(ambientRef, preset.ambient.intensity, 'ambient');
+  useIntroLightMultiplier(hemi1Ref, preset.hemisphere.intensity, 'ambient');
+  useIntroLightMultiplier(hemi2Ref, preset.warmFill.intensity, 'ambient');
+  useIntroLightMultiplier(sunRef, preset.sun.intensity, 'ambient');
+  useIntroLightMultiplier(led1Ref, 0.55, 'leds');
+  useIntroLightMultiplier(led2Ref, 0.5, 'leds');
+  useIntroLightMultiplier(led3Ref, 0.45, 'leds');
+  useIntroLightMultiplier(led4Ref, 0.4, 'leds');
+
   return (
     <>
-      <ambientLight color={preset.ambient.color} intensity={preset.ambient.intensity} />
+      <ambientLight ref={ambientRef} color={preset.ambient.color} intensity={preset.ambient.intensity} />
 
       <hemisphereLight
+        ref={hemi1Ref}
         args={[preset.hemisphere.sky, preset.hemisphere.ground, preset.hemisphere.intensity]}
       />
 
       <hemisphereLight
+        ref={hemi2Ref}
         args={[preset.warmFill.sky, preset.warmFill.ground, preset.warmFill.intensity]}
       />
 
       {/* Directional sun light (disabled when curtains close in evening preset) */}
       {preset.sun.enabled && (
         <directionalLight
+          ref={sunRef}
           color={preset.sun.color}
           intensity={preset.sun.intensity}
           position={preset.sun.position}
@@ -146,6 +170,7 @@ export function Lights() {
 
       {/* Low-intensity warm LED strip practical lights (no shadow casting) */}
       <pointLight
+        ref={led1Ref}
         color={palette.ledWarm.strip}
         intensity={0.55}
         distance={6.0}
@@ -153,6 +178,7 @@ export function Lights() {
         position={[0.2, 3.35, -2.55]}
       />
       <pointLight
+        ref={led2Ref}
         color={palette.ledWarm.strip}
         intensity={0.5}
         distance={6.5}
@@ -160,6 +186,7 @@ export function Lights() {
         position={[-2.55, 3.2, 0.8]}
       />
       <pointLight
+        ref={led3Ref}
         color={palette.ledWarm.strip}
         intensity={0.45}
         distance={5.5}
@@ -167,6 +194,7 @@ export function Lights() {
         position={[-2.2, 0.65, 2.8]}
       />
       <pointLight
+        ref={led4Ref}
         color={palette.ledWarm.strip}
         intensity={0.4}
         distance={5.5}

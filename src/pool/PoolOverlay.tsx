@@ -1,3 +1,4 @@
+import { FEATURES } from '../config/features';
 import { BALL_COLORS, POOL_ENABLED } from '../scene/pool/constants';
 import { poolStore, usePoolStore } from './poolStore';
 
@@ -87,6 +88,7 @@ export function PoolOverlay() {
             gap: '6px',
             padding: '9px 12px',
             borderRadius: '999px',
+            marginTop: FEATURES.miniBar ? '54px' : 0,
             ...GLASS_STYLE,
           }}
           aria-label="Pocketed balls"

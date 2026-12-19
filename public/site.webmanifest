@@ -1,0 +1,21 @@
+{
+  "name": "Arnav Bansal — 3D Room Portfolio",
+  "short_name": "Arnav Bansal",
+  "description": "Shipping hackathon projects, one verifiable commit at a time.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#191614",
+  "theme_color": "#2B2724",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

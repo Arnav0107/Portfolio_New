@@ -8,6 +8,7 @@ import { GITHUB_USERNAME } from '../../data/github';
 import fallbackData from '../../data/githubFallback.json';
 import { PROFILE } from '../../data/profile';
 import { palette } from '../../theme/palette';
+import { useIntroLightMultiplier, useIntroMaterialMultiplier } from '../../intro/useIntroMultiplier';
 import {
   getScreenWorldPoseFromMesh,
   useIsCompactViewport,
@@ -143,6 +144,7 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
   const { mode } = useViewStore();
   const isCompact = useIsCompactViewport();
   const screenMeshRef = useRef<THREE.Mesh>(null);
+  const screenGlowLightRef = useRef<THREE.PointLight>(null);
   const gl = useThree((state) => state.gl);
   const maxAnisotropy = useMemo(() => gl.capabilities.getMaxAnisotropy(), [gl]);
 
@@ -165,6 +167,9 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
       }),
     [screenTexture]
   );
+
+  useIntroMaterialMultiplier(screenMaterial, 0.85, 'screens');
+  useIntroLightMultiplier(screenGlowLightRef, 0.38, 'screens');
 
   useEffect(() => {
     return () => {
@@ -287,6 +292,7 @@ export function Monitor({ position, rotation = [0, 0, 0] }: MonitorProps) {
 
       {/* Subtle screen glow onto desk */}
       <pointLight
+        ref={screenGlowLightRef}
         position={[0, 0.34, 0.16]}
         intensity={0.38}
         distance={1.6}

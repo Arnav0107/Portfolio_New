@@ -1,3 +1,6 @@
+import { useRef } from 'react';
+import type * as THREE from 'three';
+import { useIntroLightMultiplier, useIntroMaterialMultiplier } from '../../intro/useIntroMultiplier';
 import { palette } from '../../theme/palette';
 import { materials } from '../materials';
 
@@ -7,6 +10,10 @@ interface DeskLampProps {
 }
 
 export function DeskLamp({ position, rotation = [0, 0, 0] }: DeskLampProps) {
+  const lightRef = useRef<THREE.PointLight>(null);
+  useIntroLightMultiplier(lightRef, 0.7, 'deskLamp');
+  useIntroMaterialMultiplier(materials.deskLampBulb, 1.25, 'deskLamp');
+
   return (
     <group position={position} rotation={rotation}>
       {/* Weighted base */}
@@ -48,6 +55,7 @@ export function DeskLamp({ position, rotation = [0, 0, 0] }: DeskLampProps) {
           <sphereGeometry args={[0.032, 32, 24]} />
         </mesh>
         <pointLight
+          ref={lightRef}
           position={[0, -0.1, 0]}
           intensity={0.7}
           distance={2.6}

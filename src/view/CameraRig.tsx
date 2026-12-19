@@ -348,7 +348,7 @@ export function CameraRig() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         const snap = viewStore.getSnapshot();
-        if (snap.achievementsOpen || snap.mode !== 'idle') {
+        if (snap.tourActive || snap.achievementsOpen || snap.mode !== 'idle') {
           viewStore.exitMode();
         }
       } else if (import.meta.env.DEV && (e.key === 'v' || e.key === 'V')) {
@@ -382,11 +382,13 @@ export function CameraRig() {
 
     if (mode === 'pool' && POOL_ENABLED) {
       const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
-      savedPoseRef.current = {
-        pos: ortho.position.clone(),
-        target: currentTarget,
-        zoom: ortho.zoom,
-      };
+      if (prevMode === 'idle') {
+        savedPoseRef.current = {
+          pos: ortho.position.clone(),
+          target: currentTarget,
+          zoom: ortho.zoom,
+        };
+      }
       const playZoom = Math.min(size.width / 3.25, size.height / 2.15);
       const targetPose: OrthoPose = {
         pos: POOL_CAM_POS.clone(),
@@ -455,11 +457,13 @@ export function CameraRig() {
       }
 
       const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
-      savedPoseRef.current = {
-        pos: ortho.position.clone(),
-        target: currentTarget,
-        zoom: ortho.zoom,
-      };
+      if (prevMode === 'idle') {
+        savedPoseRef.current = {
+          pos: ortho.position.clone(),
+          target: currentTarget,
+          zoom: ortho.zoom,
+        };
+      }
       if (orbit) orbit.enabled = false;
 
       const initialPose = computeSeatPoseFromWorld(scene);
@@ -494,8 +498,8 @@ export function CameraRig() {
         zoom: Math.min(size.width / 4.6, size.height / 3.5),
       };
 
-      // Returning from open SkillsBook (perspective) back to shelf overview (ortho)
-      if (prevMode === 'focus:skillsBook') {
+      // Returning from any perspective focus mode (SkillsBook, Monitor, Phone, etc.) to shelf overview (ortho)
+      if (prevMode === 'focus:skillsBook' || camera instanceof THREE.PerspectiveCamera) {
         if (reducedMotion) {
           set({ camera: ortho });
           ortho.position.copy(shelfPose.pos);
@@ -517,11 +521,13 @@ export function CameraRig() {
       }
 
       const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
-      savedPoseRef.current = {
-        pos: ortho.position.clone(),
-        target: currentTarget,
-        zoom: ortho.zoom,
-      };
+      if (prevMode === 'idle') {
+        savedPoseRef.current = {
+          pos: ortho.position.clone(),
+          target: currentTarget,
+          zoom: ortho.zoom,
+        };
+      }
 
       if (reducedMotion) {
         ortho.position.copy(shelfPose.pos);
@@ -552,7 +558,7 @@ export function CameraRig() {
 
       const cameFromOrtho = !(camera instanceof THREE.PerspectiveCamera);
       if (cameFromOrtho) {
-        if (prevMode !== 'focus:bookshelf') {
+        if (prevMode === 'idle') {
           const currentTarget = orbit?.target ? orbit.target.clone() : lastIdleTargetRef.current.clone();
           savedPoseRef.current = {
             pos: ortho.position.clone(),
@@ -575,7 +581,7 @@ export function CameraRig() {
         persp.updateProjectionMatrix();
         persp.updateMatrixWorld(true);
         viewStore.setFadeOpacity(0);
-        if (mode === 'focus:medals') {
+        if (mode === 'focus:medals' && !viewStore.getSnapshot().tourActive) {
           viewStore.openAchievementsPage();
         }
         return;
@@ -616,7 +622,7 @@ export function CameraRig() {
           toUp: focusPose.up,
           toFov: focusPose.fov,
           toNear: FOCUS_NEAR,
-          openAchievementsOnEnd: mode === 'focus:medals',
+          openAchievementsOnEnd: mode === 'focus:medals' && !viewStore.getSnapshot().tourActive,
         };
       }
       return;
@@ -803,7 +809,7 @@ export function CameraRig() {
           viewStore.setFadeOpacity(0);
           transitionRef.current = null;
           viewStore.setTransitioning(false);
-          if (trans.targetMode === 'focus:medals') {
+          if (trans.targetMode === 'focus:medals' && !viewStore.getSnapshot().tourActive) {
             viewStore.openAchievementsPage();
           }
         }

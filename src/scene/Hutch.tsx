@@ -1,4 +1,7 @@
+import { useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
+import type * as THREE from 'three';
+import { useIntroLightMultiplier } from '../intro/useIntroMultiplier';
 import { palette } from '../theme/palette';
 import { StackedBooks } from './Books';
 import { Plant } from './Plant';
@@ -58,6 +61,9 @@ function CubbyPrint({ position }: { position: [number, number, number] }) {
 }
 
 export function Hutch() {
+  const hutchLightRef = useRef<THREE.PointLight>(null);
+  useIntroLightMultiplier(hutchLightRef, 0.45, 'leds');
+
   return (
     <group position={[-0.52, 2.98, -2.76]}>
       {/* Top & bottom wood boards */}
@@ -161,6 +167,7 @@ export function Hutch() {
 
       {/* Practical warm 2700K glow inside open cubbies (no shadows) */}
       <pointLight
+        ref={hutchLightRef}
         position={[0, 0.14, 0.34]}
         intensity={0.45}
         distance={2.2}

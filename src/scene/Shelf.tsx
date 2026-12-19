@@ -1,7 +1,10 @@
+import { useRef } from 'react';
 import { RoundedBox } from '@react-three/drei';
+import type * as THREE from 'three';
 import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
 import { SHELF_BOOK_SKILLS } from '../data/skills';
+import { useIntroLightMultiplier, useIntroMaterialMultiplier } from '../intro/useIntroMultiplier';
 import { palette } from '../theme/palette';
 import { viewStore, useViewStore } from '../view/viewStore';
 import { BinderRow, BookRow, SkillBooksRow, StackedBooks } from './Books';
@@ -83,6 +86,12 @@ function FramedPhoto({ position }: { position: [number, number, number] }) {
 
 export function Shelf() {
   const { mode } = useViewStore();
+  const shelfLight1Ref = useRef<THREE.PointLight>(null);
+  const shelfLight2Ref = useRef<THREE.PointLight>(null);
+
+  useIntroLightMultiplier(shelfLight1Ref, 0.45, 'leds');
+  useIntroLightMultiplier(shelfLight2Ref, 0.45, 'leds');
+  useIntroMaterialMultiplier(materials.shelfLedStrip, 1.35, 'leds');
 
   return (
     <group position={[-2.34, 0, -2.62]}>
@@ -180,6 +189,7 @@ export function Shelf() {
 
       {/* 2 low-intensity non-shadow PointLights (one per two shelves) */}
       <pointLight
+        ref={shelfLight1Ref}
         position={[0.05, 0.96, 0.55]}
         intensity={0.45}
         distance={2.6}
@@ -187,6 +197,7 @@ export function Shelf() {
         color={palette.bookshelf.ledStrip}
       />
       <pointLight
+        ref={shelfLight2Ref}
         position={[0.05, 2.02, 0.55]}
         intensity={0.45}
         distance={2.6}

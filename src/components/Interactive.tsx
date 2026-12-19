@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { FEATURES } from '../config/features';
+import { useIntroStore } from '../intro/introStore';
 import { palette } from '../theme/palette';
 import { viewStore } from '../view/viewStore';
 
@@ -46,23 +48,28 @@ export function Interactive({
 }: InteractiveProps) {
   const groupRef = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
+  const wasHoveredRef = useRef(false);
   const materialCacheRef = useRef<Map<THREE.Mesh, MaterialPair>>(new Map());
   const gl = useThree((state) => state.gl);
+  const { phase: introPhase } = useIntroStore();
+  const isBlocked = disabled || (FEATURES.intro && introPhase !== 'done');
 
   useEffect(() => {
-    if (disabled) setHovered(false);
-  }, [disabled]);
+    if (isBlocked) setHovered(false);
+  }, [isBlocked]);
 
   useEffect(() => {
     const canvas = gl.domElement;
-    if (hovered && !disabled) {
+    if (hovered && !isBlocked) {
+      wasHoveredRef.current = true;
       document.body.dataset.interactiveHover = 'true';
       if (hoverLabel) viewStore.setHoverLabel(hoverLabel);
       if (document.body.dataset.dragging !== 'true') {
         document.body.style.cursor = 'pointer';
         canvas.style.cursor = 'pointer';
       }
-    } else {
+    } else if (wasHoveredRef.current) {
+      wasHoveredRef.current = false;
       delete document.body.dataset.interactiveHover;
       if (hoverLabel) viewStore.setHoverLabel(null);
       const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
@@ -71,13 +78,16 @@ export function Interactive({
     }
 
     return () => {
-      delete document.body.dataset.interactiveHover;
-      if (hoverLabel) viewStore.setHoverLabel(null);
-      const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
-      document.body.style.cursor = fallback;
-      canvas.style.cursor = fallback;
+      if (wasHoveredRef.current) {
+        wasHoveredRef.current = false;
+        delete document.body.dataset.interactiveHover;
+        if (hoverLabel) viewStore.setHoverLabel(null);
+        const fallback = document.body.dataset.dragging === 'true' ? 'grabbing' : 'grab';
+        document.body.style.cursor = fallback;
+        canvas.style.cursor = fallback;
+      }
     };
-  }, [disabled, hovered, hoverLabel, gl]);
+  }, [isBlocked, hovered, hoverLabel, gl]);
 
   useEffect(() => {
     const group = groupRef.current;
@@ -132,19 +142,19 @@ export function Interactive({
   });
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
-    if (disabled) return;
+    if (isBlocked) return;
     e.stopPropagation();
     setHovered(true);
   };
 
   const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
-    if (disabled) return;
+    if (isBlocked) return;
     e.stopPropagation();
     setHovered(false);
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    if (disabled) return;
+    if (isBlocked) return;
     e.stopPropagation();
     if (e.delta > 4) return;
     onClick?.();

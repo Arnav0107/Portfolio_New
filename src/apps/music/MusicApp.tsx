@@ -171,6 +171,23 @@ export function MusicApp() {
           </div>
 
           {/* Track list */}
+          {audio.trackError && (
+            <div
+              role="alert"
+              style={{
+                padding: '7px 10px',
+                borderRadius: 7,
+                background: 'rgba(220, 68, 68, 0.18)',
+                border: '1px solid rgba(255, 110, 110, 0.4)',
+                color: '#ffb4b4',
+                fontSize: 11.5,
+                fontWeight: 600,
+                marginBottom: 10,
+              }}
+            >
+              {audio.trackError}
+            </div>
+          )}
           <div style={{ fontSize: 11, opacity: 0.55, fontWeight: 700, marginBottom: 6 }}>
             TRACKS ({MUSIC_TRACKS.length})
           </div>

@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
+import { useIntroMaterialMultiplier } from '../intro/useIntroMultiplier';
 import {
   getScreenWorldPoseFromMesh,
   useIsCompactViewport,
@@ -98,6 +99,8 @@ export function Laptop() {
       }),
     []
   );
+
+  useIntroMaterialMultiplier(darkScreenMat, 0.25, 'screens');
 
   useEffect(() => {
     return () => {

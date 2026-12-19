@@ -54,6 +54,7 @@ export function ViewOverlay() {
     hoverLabel,
     laptopOpen,
     achievementsOpen,
+    tourActive,
     activeQuoteIndex,
     transitioning,
   } = useViewStore();
@@ -209,7 +210,7 @@ export function ViewOverlay() {
       )}
 
       {/* Generic focus mode exit bar */}
-      {isAnyFocusMode && !achievementsOpen && (
+      {isAnyFocusMode && !achievementsOpen && !tourActive && (
         <div
           style={{
             position: 'fixed',
@@ -254,7 +255,7 @@ export function ViewOverlay() {
       )}
 
       {/* Quote carousel edge arrows, swipe surface, dots & counter ("3 / 7") */}
-      {mode === 'focus:quotes' && (
+      {mode === 'focus:quotes' && !tourActive && (
         <>
           {/* Swipe / drag layer across viewport (does not intercept edge buttons) */}
           <div
@@ -549,12 +550,12 @@ export function ViewOverlay() {
       )}
 
       {/* Slide-in shelf skills panel in focus:bookshelf */}
-      {FEATURES.shelfSkills && mode === 'focus:bookshelf' && (
+      {FEATURES.shelfSkills && mode === 'focus:bookshelf' && !tourActive && (
         <aside
           aria-label="Skills panel"
           style={{
             position: 'fixed',
-            top: '18px',
+            top: FEATURES.miniBar ? '74px' : '18px',
             right: '20px',
             bottom: '18px',
             width: 'min(360px, calc(100vw - 40px))',

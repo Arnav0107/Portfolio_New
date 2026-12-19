@@ -1,4 +1,3 @@
-// TODO(kanak): Replace with your own audio tracks in public/audio/ and covers in public/covers/.
 export interface MusicTrack {
   id: string;
   title: string;
@@ -9,24 +8,24 @@ export interface MusicTrack {
 
 export const MUSIC_TRACKS: MusicTrack[] = [
   {
-    id: 'track-1',
-    title: 'Evening Lamps (Placeholder)',
-    artist: 'Kanak Lo-Fi',
+    id: 'back-in-black',
+    title: 'Back In Black (Instrumental)',
+    artist: 'AC/DC',
     cover: '/covers/cover-1.svg',
-    src: '/audio/track-1.wav',
+    src: '/audio/back-in-black.mp3',
   },
   {
-    id: 'track-2',
-    title: 'Midnight Commit (Placeholder)',
-    artist: 'Kanak Synth',
+    id: 'kaafi-hai-na',
+    title: 'Kaafi Hai Na (Unplugged)',
+    artist: 'Musafir Cafe',
     cover: '/covers/cover-2.svg',
-    src: '/audio/track-2.wav',
+    src: '/audio/kaafi-hai-na.mp3',
   },
   {
-    id: 'track-3',
-    title: 'Warm Felt Break (Placeholder)',
-    artist: 'Kanak Beats',
+    id: 'lofi-relaxing',
+    title: 'Lofi Relaxing',
+    artist: 'Velario Music',
     cover: '/covers/cover-3.svg',
-    src: '/audio/track-3.wav',
+    src: '/audio/lofi-relaxing.mp3',
   },
 ];

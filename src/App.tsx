@@ -1,9 +1,15 @@
-import { useCallback, useEffect, useRef, type ComponentRef } from 'react';
+import { Component, useCallback, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { FEATURES } from './config/features';
+import { HotspotHintBanner, HotspotHintDots } from './hints/HotspotHints';
+import { IntroOverlay } from './intro/IntroOverlay';
+import { introStore, useIntroStore } from './intro/introStore';
+import { DevOgCapture, IntroSceneController } from './intro/useIntroMultiplier';
 import { PoolOverlay } from './pool/PoolOverlay';
+import { TourOverlay } from './tour/TourOverlay';
+import { MiniBar } from './ui/MiniBar';
 import { CameraRig } from './view/CameraRig';
 import { ViewOverlay } from './view/ViewOverlay';
 import { useViewStore } from './view/viewStore';
@@ -36,32 +42,61 @@ interface ResetAnimState {
   targetZoom: number;
 }
 
+interface WebGLErrorBoundaryProps {
+  children: ReactNode;
+}
+
+class WebGLErrorBoundary extends Component<WebGLErrorBoundaryProps, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    introStore.setWebglError(error.message || 'WebGL failed to initialize.');
+  }
+
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
 function CameraController() {
   const { camera, gl, size } = useThree();
   const { mode, transitioning } = useViewStore();
+  const { phase: introPhase } = useIntroStore();
+  const introLocked = FEATURES.intro && introPhase !== 'done';
   const controlsRef = useRef<OrbitControlsHandle>(null);
   const resetAnimRef = useRef<ResetAnimState | null>(null);
   const defaultZoom = Math.min(size.width / 12.6, size.height / 10.6);
-  const controlsLocked = mode !== 'idle' || transitioning;
+  const controlsLocked = mode !== 'idle' || transitioning || introLocked;
   const attachOrbit = mode !== 'seated' && !(camera instanceof THREE.PerspectiveCamera);
 
   useEffect(() => {
-    if (mode !== 'idle' || transitioning) return;
+    if (mode !== 'idle' || transitioning || introLocked) return;
     if (!(camera instanceof THREE.OrthographicCamera)) return;
     camera.zoom = defaultZoom;
     camera.updateProjectionMatrix();
     // Re-fit zoom on viewport resize while idle without fighting exit tweens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultZoom]);
+  }, [defaultZoom, introLocked]);
 
   useEffect(() => {
     const canvas = gl.domElement;
-    const baseCursor = mode === 'pool' ? 'crosshair' : mode === 'idle' ? 'grab' : 'default';
+    const baseCursor = introLocked
+      ? 'default'
+      : mode === 'pool'
+      ? 'crosshair'
+      : mode === 'idle'
+      ? 'grab'
+      : 'default';
     document.body.style.cursor = baseCursor;
     canvas.style.cursor = baseCursor;
 
     const handleDoubleClick = () => {
-      if (mode !== 'idle' || transitioning) return;
+      if (mode !== 'idle' || transitioning || introLocked) return;
       const ortho = camera as THREE.OrthographicCamera;
       const offset = camera.position.clone().sub(TARGET);
       const spherical = new THREE.Spherical().setFromVector3(offset);
@@ -81,7 +116,7 @@ function CameraController() {
       document.body.style.cursor = 'auto';
       canvas.style.cursor = 'auto';
     };
-  }, [camera, defaultZoom, gl, mode, transitioning]);
+  }, [camera, defaultZoom, gl, introLocked, mode, transitioning]);
 
   const handleStart = useCallback(() => {
     resetAnimRef.current = null;
@@ -158,10 +193,27 @@ function CameraController() {
   );
 }
 
-export default function App() {
+interface AppProps {
+  onNavigate?: (path: string) => void;
+}
+
+export default function App({ onNavigate }: AppProps) {
   const preset = LIGHT_PRESETS[ACTIVE_LIGHT_PRESET];
   const { mode } = useViewStore();
+  const { webglSupported, webglError } = useIntroStore();
   const lockTouch = mode !== 'idle';
+
+  const navigateList = useCallback(
+    (path: string) => {
+      if (onNavigate) {
+        onNavigate(path);
+        return;
+      }
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    },
+    [onNavigate]
+  );
 
   return (
     <div
@@ -172,28 +224,39 @@ export default function App() {
         background: `linear-gradient(180deg, ${preset.backgroundTop} 0%, ${preset.backgroundBottom} 100%)`,
       }}
     >
-      <Canvas
-        orthographic
-        shadows={{ type: THREE.PCFShadowMap }}
-        dpr={[1, 2]}
-        gl={{
-          antialias: true,
-          alpha: true,
-          powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: preset.toneMappingExposure,
-          outputColorSpace: THREE.SRGBColorSpace,
-        }}
-        camera={{ position: INITIAL_POS, zoom: 75, near: 0.1, far: 100 }}
-      >
-        <CameraController />
-        <CameraRig />
-        <Room />
-      </Canvas>
+      {webglSupported && !webglError && (
+        <WebGLErrorBoundary>
+          <Canvas
+            orthographic
+            shadows={{ type: THREE.PCFShadowMap }}
+            dpr={[1, 2]}
+            gl={{
+              antialias: true,
+              alpha: true,
+              powerPreference: 'high-performance',
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: preset.toneMappingExposure,
+              outputColorSpace: THREE.SRGBColorSpace,
+            }}
+            camera={{ position: INITIAL_POS, zoom: 75, near: 0.1, far: 100 }}
+          >
+            <CameraController />
+            <CameraRig />
+            <IntroSceneController target={TARGET} basePos={INITIAL_POS} />
+            {import.meta.env.DEV && <DevOgCapture />}
+            <Room />
+            {FEATURES.hints && <HotspotHintDots />}
+          </Canvas>
+        </WebGLErrorBoundary>
+      )}
       {POOL_ENABLED && <PoolOverlay />}
       {(FEATURES.seat || FEATURES.shelfSkills || FEATURES.phoneProfile || POOL_ENABLED) && (
         <ViewOverlay />
       )}
+      {FEATURES.hints && <HotspotHintBanner />}
+      {FEATURES.tour && <TourOverlay />}
+      {FEATURES.miniBar && <MiniBar onNavigateList={navigateList} />}
+      <IntroOverlay onNavigateList={navigateList} />
     </div>
   );
 }

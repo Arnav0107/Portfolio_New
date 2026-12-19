@@ -1,6 +1,7 @@
 import { Environment, Lightformer } from '@react-three/drei';
 import { Interactive } from '../components/Interactive';
 import { FEATURES } from '../config/features';
+import { useIntroMaterialMultiplier } from '../intro/useIntroMultiplier';
 import { useViewStore, viewStore } from '../view/viewStore';
 import { AC } from './AC';
 import { Chair } from './Chair';
@@ -25,6 +26,9 @@ export function Room() {
   const preset = LIGHT_PRESETS[ACTIVE_LIGHT_PRESET];
   const { mode } = useViewStore();
   const isSeated = mode === 'seated';
+
+  useIntroMaterialMultiplier(materials.ledWarmStrip, 1.5, 'leds');
+  useIntroMaterialMultiplier(materials.windowGlassEvening, 0.28, 'ambient');
 
   // Room enlarged +25% on +Z (X: [-3.00..+3.00], Z: [-3.00..+4.50]) for couch & 6ft pool table
   return (

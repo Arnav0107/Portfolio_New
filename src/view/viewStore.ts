@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { FEATURES } from '../config/features';
 import { getAllQuotePosters } from '../data/quotes';
+import { hintsStore } from '../hints/hintsStore';
 import { poolEngine } from '../pool/engine';
 
 export type ViewMode =
@@ -27,6 +28,7 @@ export interface ViewSnapshot {
   activeSkillGroupIndex: number;
   activeQuoteIndex: number;
   achievementsOpen: boolean;
+  tourActive: boolean;
   pendingProjectId: string | null;
   pendingCertificateId: string | null;
   // Pool fields migrated cleanly into viewStore
@@ -49,6 +51,7 @@ let state: ViewSnapshot = {
   activeSkillGroupIndex: 0,
   activeQuoteIndex: 0,
   achievementsOpen: false,
+  tourActive: false,
   pendingProjectId: null,
   pendingCertificateId: null,
   tableHovered: false,
@@ -59,6 +62,19 @@ let state: ViewSnapshot = {
 };
 
 const listeners = new Set<() => void>();
+let tourEscHandler: (() => void) | null = null;
+
+function isPerspStateMode(mode: ViewMode): boolean {
+  return (
+    mode === 'seated' ||
+    mode === 'focus:laptop' ||
+    mode === 'focus:monitor' ||
+    mode === 'focus:phone' ||
+    mode === 'focus:skillsBook' ||
+    mode === 'focus:medals' ||
+    mode === 'focus:quotes'
+  );
+}
 
 function emit() {
   listeners.forEach((l) => l());
@@ -84,6 +100,7 @@ export const viewStore = {
 
   enterPool(): void {
     if (state.mode === 'pool' || state.transitioning) return;
+    if (!state.tourActive) hintsStore.markSeen();
     state = {
       ...state,
       previousMode: state.mode,
@@ -96,6 +113,7 @@ export const viewStore = {
 
   enterSeated(autoOpenLaptop = false): void {
     if (!FEATURES.seat || state.mode === 'seated' || state.transitioning) return;
+    if (!state.tourActive) hintsStore.markSeen();
     state = {
       ...state,
       previousMode: state.mode,
@@ -111,7 +129,8 @@ export const viewStore = {
   enterLaptopFocus(): void {
     if (!FEATURES.seat || state.transitioning) return;
     if (state.mode === 'focus:laptop') return;
-    if (state.mode === 'seated' || state.mode === 'focus:monitor') {
+    if (!state.tourActive) hintsStore.markSeen();
+    if (isPerspStateMode(state.mode)) {
       state = {
         ...state,
         previousMode: 'seated',
@@ -141,7 +160,8 @@ export const viewStore = {
   enterMonitorFocus(): void {
     if (!FEATURES.seat || !FEATURES.monitorFocus || state.transitioning) return;
     if (state.mode === 'focus:monitor') return;
-    if (state.mode === 'seated' || state.mode === 'focus:laptop') {
+    if (!state.tourActive) hintsStore.markSeen();
+    if (isPerspStateMode(state.mode)) {
       state = {
         ...state,
         previousMode: 'seated',
@@ -173,6 +193,7 @@ export const viewStore = {
         ? 'focus:medals'
         : 'focus:phone';
     if (state.mode === nextMode || state.transitioning) return;
+    if (!state.tourActive) hintsStore.markSeen();
     state = {
       ...state,
       previousMode: state.mode === 'seated' ? 'seated' : 'idle',
@@ -187,6 +208,7 @@ export const viewStore = {
 
   enterSkillsBook(groupIndex = 0): void {
     if (!FEATURES.skillsBook || state.transitioning) return;
+    if (!state.tourActive) hintsStore.markSeen();
     const prev =
       state.mode === 'focus:bookshelf'
         ? 'focus:bookshelf'
@@ -214,6 +236,7 @@ export const viewStore = {
 
   enterQuoteFocus(quoteIndex: number): void {
     if (!FEATURES.posters || state.transitioning) return;
+    if (!state.tourActive) hintsStore.markSeen();
     const total = Math.max(1, getAllQuotePosters().length);
     const wrapped = ((quoteIndex % total) + total) % total;
     const prev = state.mode === 'seated' ? 'seated' : 'idle';
@@ -321,7 +344,38 @@ export const viewStore = {
     emit();
   },
 
+  registerTourEscHandler(fn: (() => void) | null): void {
+    tourEscHandler = fn;
+  },
+
+  setTourActive(tourActive: boolean): void {
+    if (state.tourActive === tourActive) return;
+    state = { ...state, tourActive };
+    emit();
+  },
+
+  exitToIdle(): void {
+    if (state.mode === 'idle' && !state.achievementsOpen && !state.tourActive) return;
+    state = {
+      ...state,
+      mode: 'idle',
+      previousMode: 'idle',
+      achievementsOpen: false,
+      tourActive: false,
+      laptopOpen: false,
+      seatAutoOpenLaptop: false,
+      pendingFocusAfterSeat: null,
+      hoverLabel: null,
+      tableHovered: false,
+    };
+    emit();
+  },
+
   exitMode(): void {
+    if (state.tourActive && tourEscHandler) {
+      tourEscHandler();
+      return;
+    }
     if (state.transitioning) return;
 
     // 1. Esc chain step 1: close overlay page first (e.g., AchievementsPage over medals)
